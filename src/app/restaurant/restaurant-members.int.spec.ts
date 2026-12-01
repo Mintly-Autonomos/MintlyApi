@@ -176,24 +176,24 @@ describe('funcionários, trava de dono e pedido de exclusão (Integration)', () 
         tier ? { $set: { 'subscription.tier': tier } } : { $unset: { 'subscription.tier': '' } },
       )
 
-    it(`plano Básico (ou sem tipo gravado): até ${SUBSCRIPTION_MEMBER_LIMIT.basic} funcionários (convite pendente conta); o próximo leva 400 com a mensagem do plano`, async () => {
+    it(`plano Basic (ou sem tipo gravado): até ${SUBSCRIPTION_MEMBER_LIMIT.basic} funcionários (convite pendente conta); o próximo leva 400 com a mensagem do plano`, async () => {
       const env = freshEnv()
       const { auth } = await signup(env)
       for (let i = 0; i < SUBSCRIPTION_MEMBER_LIMIT.basic; i++) expect((await addMember(auth, env, i)).statusCode).toBe(201)
       const extra = await addMember(auth, env, 99)
       expect(extra.statusCode).toBe(400)
-      expect(extra.json().message).toMatch(/Básico.*até 5 funcionários ativos.*Pro.*20/)
+      expect(extra.json().message).toMatch(/Basic.*até 5 funcionários ativos.*Premium.*20/)
       expect((await call('GET', '/restaurants/me/members', auth)).json().payload).toHaveLength(5)
     })
 
-    it(`plano Pro: até ${SUBSCRIPTION_MEMBER_LIMIT.pro} funcionários`, async () => {
+    it(`plano Premium: até ${SUBSCRIPTION_MEMBER_LIMIT.pro} funcionários`, async () => {
       const env = freshEnv()
       const { auth, restaurantId } = await signup(env)
       await setTier(env, restaurantId, 'pro')
       for (let i = 0; i < SUBSCRIPTION_MEMBER_LIMIT.pro; i++) expect((await addMember(auth, env, i)).statusCode).toBe(201)
       const extra = await addMember(auth, env, 99)
       expect(extra.statusCode).toBe(400)
-      expect(extra.json().message).toMatch(/Pro.*até 20 funcionários ativos/)
+      expect(extra.json().message).toMatch(/Premium.*até 20 funcionários ativos/)
       expect(extra.json().message).not.toMatch(/mude para/)
     }, 60_000)
 
@@ -223,7 +223,7 @@ describe('funcionários, trava de dono e pedido de exclusão (Integration)', () 
       expect((await call('PATCH', `/restaurants/me/members/${id}`, auth, { status: 'active' })).statusCode).toBe(200)
     })
 
-    it('rebaixar para o Básico com mais funcionários que o limite: ninguém é desligado, mas não entra nem volta mais ninguém', async () => {
+    it('rebaixar para o Basic com mais funcionários que o limite: ninguém é desligado, mas não entra nem volta mais ninguém', async () => {
       const env = freshEnv()
       const { auth, restaurantId } = await signup(env)
       await setTier(env, restaurantId, 'pro')

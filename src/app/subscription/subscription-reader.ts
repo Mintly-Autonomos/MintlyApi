@@ -7,7 +7,7 @@ import MongoDBConnection from '../../infrastructure/db/mongodb/mongodb-connectio
  * Data limite da assinatura do restaurante: `restaurants.subscription.endsAt`.
  * É o único campo que o acesso exige. Para liberar uma conta à mão, basta gravá-lo no restaurante:
  * db.restaurants.updateOne({ _id: ObjectId("…") }, { $set: { "subscription.endsAt": ISODate("2027-01-01") } })
- * O tipo (`subscription.tier`: "basic" | "pro") é opcional: sem ele a conta conta como Básico.
+ * O tipo (`subscription.tier`: "basic" | "pro") é opcional: sem ele a conta conta como Basic.
  */
 export async function readSubscriptionRecord (
   env: string,

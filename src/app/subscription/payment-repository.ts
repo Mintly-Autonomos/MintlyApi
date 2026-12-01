@@ -11,7 +11,7 @@ export interface PaymentRecord {
   restaurantId: string
   userId?: string
   provider: PaymentProviderName
-  /** Tipo comprado (Básico ou Pro). Pagamentos antigos, sem o campo, eram Básico. */
+  /** Tipo comprado (Basic ou Premium). Pagamentos antigos, sem o campo, eram Basic. */
   tier?: SubscriptionTier
   months: SubscriptionPlanMonths
   amountCents: number

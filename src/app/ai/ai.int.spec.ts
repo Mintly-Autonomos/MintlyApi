@@ -44,7 +44,7 @@ describe('IA do Mintly: rotas /ai (Integration, com a IA falsa)', () => {
     vi.restoreAllMocks()
   })
 
-  /** `tier`: a IA é do plano Pro, então as contas de teste nascem Pro; o Básico é testado à parte. */
+  /** `tier`: a IA é do plano Premium, então as contas de teste nascem Premium; o Basic é testado à parte. */
   async function signup (env: string, tag = 'a', tier: 'pro' | 'basic' | null = 'pro') {
     await ensureAllIndexes(env)
     const email = `dono_${tag}_${env}@teste.com`
@@ -74,7 +74,7 @@ describe('IA do Mintly: rotas /ai (Integration, com a IA falsa)', () => {
 
   const textosOk = { texts: [{ index: 0, title: 'Falta definir seu regime', description: 'Sem o regime tributário, o imposto do resultado sai zerado. Vale configurar com seu contador.' }] }
 
-  describe('plano: a IA é do Pro', () => {
+  describe('plano: a IA é do Premium', () => {
     it.each([['basic' as const], [null]])('conta %s recebe 403 AI-0003 nas três rotas e a IA nem é chamada', async (tier) => {
       const { auth } = await signup(freshEnv(), 'b', tier)
 
@@ -91,7 +91,7 @@ describe('IA do Mintly: rotas /ai (Integration, com a IA falsa)', () => {
       expect(generator.generate).not.toHaveBeenCalled()
     })
 
-    it('conta Pro usa a IA normalmente', async () => {
+    it('conta Premium usa a IA normalmente', async () => {
       const { auth } = await signup(freshEnv(), 'p', 'pro')
       const res = await get('/ai/usage', auth)
       expect(res.statusCode).toBe(200)

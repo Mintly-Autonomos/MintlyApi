@@ -7,7 +7,7 @@ import { revokeAllSessions } from '../../auth/session-revocation'
 import { memberLimitForTier } from './member-limits'
 
 /**
- * Quando o plano do restaurante cai (ex.: Pro -> Básico) e há mais funcionários ATIVOS do que o novo plano
+ * Quando o plano do restaurante cai (ex.: Premium -> Basic) e há mais funcionários ATIVOS do que o novo plano
  * permite, inativa o excedente: os mais RECENTES primeiro (ficam os mais antigos). Quem foi inativado perde as
  * sessões na hora (nenhum aparelho renova o acesso). O dono pode reativar qualquer um quando houver vaga
  * (inativando outro ou subindo de plano); a reativação passa pela mesma checagem de vagas.

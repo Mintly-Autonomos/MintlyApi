@@ -271,7 +271,7 @@ export class ConfirmPaymentUseCase {
           console.error(`Não foi possível cancelar a renovação anterior (${previousPreapprovalId}):`, error.message)
         })
       }
-      // O plano pode ter caído (Pro -> Básico): quem passa das vagas do novo plano é inativado (os mais recentes
+      // O plano pode ter caído (Premium -> Basic): quem passa das vagas do novo plano é inativado (os mais recentes
       // primeiro). Fora da transação e sem derrubar o pagamento, que já foi aceito.
       // (cast: o TS não enxerga a atribuição de `outcome` dentro do callback da transação)
       if ((outcome as ConfirmResult).result === 'applied') {
