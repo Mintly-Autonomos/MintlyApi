@@ -114,7 +114,7 @@ export class MercadoPagoPaymentProvider implements PaymentProvider {
       items: [{
         id: `mintly-${input.tier}-${input.months}m`,
         title: input.title,
-        description: `Assinatura Mintly ${input.tier === 'pro' ? 'Pro' : 'Básico'} por ${input.months} ${input.months === 1 ? 'mês' : 'meses'} (${input.days} dias)`,
+        description: `Assinatura Mintly ${input.tier === 'pro' ? 'Premium' : 'Basic'} por ${input.months} ${input.months === 1 ? 'mês' : 'meses'} (${input.days} dias)`,
         quantity: 1,
         currency_id: 'BRL',
         unit_price: input.amountCents / 100,

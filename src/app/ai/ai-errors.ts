@@ -15,10 +15,10 @@ export class AiUnavailableError extends BaseError {
   }
 }
 
-/** 403: a IA faz parte do plano Pro. O front não oferece a IA no Básico; isto cobre quem chama a API direto ou trocou de plano com o app aberto. */
+/** 403: a IA faz parte do plano Premium. O front não oferece a IA no Basic; isto cobre quem chama a API direto ou trocou de plano com o app aberto. */
 export class AiProOnlyError extends BaseError {
   constructor () {
-    const message = 'A IA do Mintly faz parte do plano Pro. Conheça o Pro na tela de assinatura.'
+    const message = 'A IA do Mintly faz parte do plano Premium. Conheça o Premium na tela de assinatura.'
     super(message, message, 'AI-0003', 403)
   }
 }

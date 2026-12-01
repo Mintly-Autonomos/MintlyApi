@@ -3,7 +3,7 @@ import { AiController } from './ai-controller'
 import { requireProTier } from './require-pro-tier'
 
 /**
- * IA do Mintly (Claude Haiku). Atrás do login e do portão de assinatura, e só para o plano Pro. Restaurante e usuário vêm do token e os
+ * IA do Mintly (Claude Haiku). Atrás do login e do portão de assinatura, e só para o plano Premium. Restaurante e usuário vêm do token e os
  * dados que a IA lê são montados no servidor: o corpo só diz a tela/mês ou o prato.
  */
 export async function aiRoutes (fastify: FastifyInstance) {

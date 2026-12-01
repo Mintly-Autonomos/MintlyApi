@@ -189,30 +189,30 @@ describe('Assinatura (Integration)', () => {
   })
 
   describe('GET /subscription', () => {
-    it('devolve os tipos Básico e Pro, cada um com os 4 planos, preços e descontos, e o provedor', async () => {
+    it('devolve os tipos Basic e Premium, cada um com os 4 planos, preços e descontos, e o provedor', async () => {
       const { auth } = await signup()
       const state = await overview(auth)
       expect(state.provider).toBe('mock')
       expect(state.tiers.map((t: any) => [t.tier, t.label, t.monthlyCents])).toEqual([
-        ['basic', 'Básico', 14990],
-        ['pro', 'Pro', 22990],
+        ['basic', 'Basic', 19900],
+        ['pro', 'Premium', 27900],
       ])
       const plans = (tier: string) => state.tiers.find((t: any) => t.tier === tier).plans.map((p: any) => [p.months, p.totalCents, p.discountPercent])
       expect(plans('basic')).toEqual([
-        [1, 14990, 0],
-        [3, 42722, 5],
-        [6, 80946, 10],
-        [12, 152898, 15],
+        [1, 19900, 0],
+        [3, 56715, 5],
+        [6, 107460, 10],
+        [12, 202980, 15],
       ])
       expect(plans('pro')).toEqual([
-        [1, 22990, 0],
-        [3, 65522, 5],
-        [6, 124146, 10],
-        [12, 234498, 15],
+        [1, 27900, 0],
+        [3, 79515, 5],
+        [6, 150660, 10],
+        [12, 284580, 15],
       ])
     })
 
-    it('o estado traz o tipo: nenhum antes de assinar, pro depois de pagar o Pro', async () => {
+    it('o estado traz o tipo: nenhum antes de assinar, pro depois de pagar o Premium', async () => {
       const { auth } = await signup()
       expect((await overview(auth)).tier).toBeNull()
       const { paymentId } = (await checkout(auth, 1, { tier: 'pro' })).json().payload
@@ -234,7 +234,7 @@ describe('Assinatura (Integration)', () => {
       expect(res.statusCode).toBe(401)
     })
 
-    it.each([[1, 14990], [3, 42722], [6, 80946], [12, 152898]])('plano de %i meses cobra %i centavos e abre um pagamento pendente', async (months, cents) => {
+    it.each([[1, 19900], [3, 56715], [6, 107460], [12, 202980]])('plano de %i meses cobra %i centavos e abre um pagamento pendente', async (months, cents) => {
       const { env, restaurantId, auth } = await signup()
       const res = await checkout(auth, months)
       expect(res.statusCode).toBe(201)
@@ -252,7 +252,7 @@ describe('Assinatura (Integration)', () => {
       const res = await checkout(auth, 12, { amountCents: 1, totalCents: 1, price: 0.01 })
       expect(res.statusCode).toBe(201)
       const saved = await db(env).collection('payments').findOne({ _id: new ObjectId(res.json().payload.paymentId) })
-      expect(saved?.amountCents).toBe(152898)
+      expect(saved?.amountCents).toBe(202980)
     })
 
     it('criar a cobrança não dá acesso nenhum', async () => {
@@ -406,7 +406,7 @@ describe('Assinatura (Integration)', () => {
     })
   })
 
-  describe('tipos de assinatura: Básico e Pro', () => {
+  describe('tipos de assinatura: Basic e Premium', () => {
     const getTier = async (env: string, restaurantId: string) =>
       (await db(env).collection('restaurants').findOne({ _id: new ObjectId(restaurantId) }))?.subscription?.tier
 
@@ -418,7 +418,7 @@ describe('Assinatura (Integration)', () => {
       return paymentId as string
     }
 
-    it.each([['basic', 1, 14990], ['pro', 1, 22990], ['pro', 3, 65522], ['pro', 6, 124146], ['pro', 12, 234498]])(
+    it.each([['basic', 1, 19900], ['pro', 1, 27900], ['pro', 3, 79515], ['pro', 6, 150660], ['pro', 12, 284580]])(
       'tipo %s por %i mês(es) cobra %i centavos e o pagamento guarda o tipo',
       async (tier, months, cents) => {
         const { env, auth } = await signup()
@@ -430,10 +430,10 @@ describe('Assinatura (Integration)', () => {
       },
     )
 
-    it('sem informar o tipo, é Básico', async () => {
+    it('sem informar o tipo, é Basic', async () => {
       const { env, auth } = await signup()
       const res = await checkout(auth, 1)
-      expect(res.json().payload).toMatchObject({ tier: 'basic', totalCents: 14990 })
+      expect(res.json().payload).toMatchObject({ tier: 'basic', totalCents: 19900 })
       const saved = await db(env).collection('payments').findOne({ _id: new ObjectId(res.json().payload.paymentId) })
       expect(saved?.tier).toBe('basic')
     })
@@ -462,7 +462,7 @@ describe('Assinatura (Integration)', () => {
       for (const t of state.tiers) expect(t.plans.map((p: any) => p.days)).toEqual([30, 90, 180, 365])
     })
 
-    it('aprovar o Pro grava o tipo no restaurante e libera o acesso', async () => {
+    it('aprovar o Premium grava o tipo no restaurante e libera o acesso', async () => {
       const { env, restaurantId, auth } = await signup()
       await pay(auth, 1, 'pro')
       expect(await getTier(env, restaurantId)).toBe('pro')
@@ -480,9 +480,9 @@ describe('Assinatura (Integration)', () => {
       expect(await getTier(env, restaurantId)).toBe('pro')
     })
 
-    it('UPGRADE com tempo sobrando: o Pro conta de HOJE, sem somar nem dar crédito pelo Básico que sobrava', async () => {
+    it('UPGRADE com tempo sobrando: o Premium conta de HOJE, sem somar nem dar crédito pelo Basic que sobrava', async () => {
       const { env, restaurantId, auth } = await signup()
-      await setEndsAt(env, restaurantId, new Date(Date.now() + 20 * DAY)) // sem tipo gravado = Básico
+      await setEndsAt(env, restaurantId, new Date(Date.now() + 20 * DAY)) // sem tipo gravado = Basic
 
       await pay(auth, 1, 'pro')
 
@@ -492,9 +492,9 @@ describe('Assinatura (Integration)', () => {
       expect(await getTier(env, restaurantId)).toBe('pro')
     })
 
-    it('DOWNGRADE com tempo sobrando: o Básico conta de HOJE e o Pro que sobrava é descartado', async () => {
+    it('DOWNGRADE com tempo sobrando: o Basic conta de HOJE e o Premium que sobrava é descartado', async () => {
       const { env, restaurantId, auth } = await signup()
-      await pay(auth, 12, 'pro') // ~1 ano de Pro
+      await pay(auth, 12, 'pro') // ~1 ano de Premium
       expect(await getTier(env, restaurantId)).toBe('pro')
 
       await pay(auth, 1, 'basic')
@@ -505,7 +505,7 @@ describe('Assinatura (Integration)', () => {
       expect(await getTier(env, restaurantId)).toBe('basic')
     })
 
-    describe('queda de plano e funcionários (Pro 20 -> Básico 5)', () => {
+    describe('queda de plano e funcionários (Premium 20 -> Basic 5)', () => {
       const MEMBER_PASSWORD = 'Func12345'
       const memberEmail = (env: string, i: number) => `func${i}_${env}@teste.com`
       // O funcionário é convidado e cria a senha pelo link (E.1); o e-mail não sai nos testes.
@@ -531,7 +531,7 @@ describe('Assinatura (Integration)', () => {
       const refresh = (env: string, refreshToken: string) =>
         app.inject({ method: 'POST', url: '/auth/refresh', headers: { env }, payload: { refreshToken } })
 
-      it('20 ativos no Pro e cai para o Básico: ficam os 5 mais antigos, os 15 mais recentes são inativados e perdem a sessão', async () => {
+      it('20 ativos no Premium e cai para o Basic: ficam os 5 mais antigos, os 15 mais recentes são inativados e perdem a sessão', async () => {
         const { env, restaurantId, auth } = await signup()
         await pay(auth, 1, 'pro')
         for (let i = 0; i < 20; i++) expect((await addMember(auth, env, i)).statusCode).toBe(201)
@@ -555,7 +555,7 @@ describe('Assinatura (Integration)', () => {
         expect((audit?.data as { memberIds: string[] }).memberIds).toHaveLength(15)
       }, 120_000)
 
-      it('o dono reativa quem quiser quando há vaga; com o Básico cheio a reativação é recusada', async () => {
+      it('o dono reativa quem quiser quando há vaga; com o Basic cheio a reativação é recusada', async () => {
         const { env, auth } = await signup()
         await pay(auth, 1, 'pro')
         for (let i = 0; i < 7; i++) await addMember(auth, env, i)
@@ -567,7 +567,7 @@ describe('Assinatura (Integration)', () => {
 
         const cheio = await app.inject({ method: 'PATCH', url: `/restaurants/me/members/${porNome('Func 6')}`, headers: auth, payload: { status: 'active' } })
         expect(cheio.statusCode).toBe(400)
-        expect(cheio.json().message).toMatch(/Básico.*até 5 funcionários ativos/)
+        expect(cheio.json().message).toMatch(/Basic.*até 5 funcionários ativos/)
 
         // o dono libera uma vaga inativando outro e escolhe quem volta
         expect((await app.inject({ method: 'PATCH', url: `/restaurants/me/members/${porNome('Func 0')}`, headers: auth, payload: { status: 'inactive' } })).statusCode).toBe(200)
@@ -576,7 +576,7 @@ describe('Assinatura (Integration)', () => {
         expect(volta.json().payload.status).toBe('active')
       }, 120_000)
 
-      it('quem já estava inativo continua inativo e não conta vaga: 4 ativos + 3 inativos no Pro, cai para o Básico, ninguém muda', async () => {
+      it('quem já estava inativo continua inativo e não conta vaga: 4 ativos + 3 inativos no Premium, cai para o Basic, ninguém muda', async () => {
         const { env, auth } = await signup()
         await pay(auth, 1, 'pro')
         for (let i = 0; i < 7; i++) await addMember(auth, env, i)
@@ -590,7 +590,7 @@ describe('Assinatura (Integration)', () => {
         expect(await db(env).collection('audit_logs').findOne({ event: 'members_deactivated_by_plan' })).toBeNull()
       }, 120_000)
 
-      it('subir de plano (Básico -> Pro) não inativa ninguém', async () => {
+      it('subir de plano (Basic -> Premium) não inativa ninguém', async () => {
         const { env, auth } = await signup()
         await pay(auth, 1, 'basic')
         for (let i = 0; i < 5; i++) await addMember(auth, env, i)
@@ -615,7 +615,7 @@ describe('Assinatura (Integration)', () => {
       expect(endsAt.getTime()).toBeLessThan(Date.now() + 93 * DAY)
     })
 
-    it('conta com data mas SEM tipo gravado (liberada à mão) é Básico no estado', async () => {
+    it('conta com data mas SEM tipo gravado (liberada à mão) é Basic no estado', async () => {
       const { env, restaurantId, auth } = await signup()
       await setEndsAt(env, restaurantId, new Date(Date.now() + 30 * DAY))
       expect(await overview(auth)).toMatchObject({ status: 'active', tier: 'basic' })
@@ -637,10 +637,10 @@ describe('Assinatura (Integration)', () => {
       const firstDoc = await db(env).collection('payments').findOne({ _id: new ObjectId(first) })
       expect(firstDoc?.supersededAt).toBeInstanceOf(Date)
 
-      // estorno do pagamento Básico (já substituído): o tempo dele nem existia mais na assinatura
+      // estorno do pagamento Basic (já substituído): o tempo dele nem existia mais na assinatura
       await db(env).collection('payments').updateOne({ _id: new ObjectId(first) }, { $set: { providerPaymentId: 'x1' } })
       const { ConfirmPaymentUseCase } = await import('./subscription-use-cases')
-      const provider = { name: 'mock' as const, getPayment: async () => ({ id: 'x1', status: 'refunded' as const, amountCents: 14990, externalReference: first }), createCheckout: async () => { throw new Error('x') } }
+      const provider = { name: 'mock' as const, getPayment: async () => ({ id: 'x1', status: 'refunded' as const, amountCents: 19900, externalReference: first }), createCheckout: async () => { throw new Error('x') } }
       const out = await new ConfirmPaymentUseCase().execute('x1', env, provider as any)
 
       expect(out.result).toBe('revoked')
@@ -822,7 +822,7 @@ describe('Assinatura (Integration)', () => {
     it('o checkout cria a preferência no Mercado Pago e devolve o link de pagamento', async () => {
       const calls = useMercadoPago({})
       const { body } = await openPayment(3)
-      expect(body).toMatchObject({ provider: 'mercadopago', checkoutUrl: 'https://mp.test/pagar', totalCents: 42722 })
+      expect(body).toMatchObject({ provider: 'mercadopago', checkoutUrl: 'https://mp.test/pagar', totalCents: 56715 })
       expect(calls).toEqual(['POST https://api.mercadopago.com/checkout/preferences'])
     })
 
@@ -851,16 +851,16 @@ describe('Assinatura (Integration)', () => {
       expect(res.statusCode).toBe(201)
 
       expect(bodies).toHaveLength(1)
-      expect(bodies[0].items[0]).toMatchObject({ id: 'mintly-pro-6m', title: 'Assinatura Mintly Pro — 6 meses', unit_price: 1241.46 })
-      expect(bodies[0].items[0].description).toBe('Assinatura Mintly Pro por 6 meses (180 dias)')
+      expect(bodies[0].items[0]).toMatchObject({ id: 'mintly-pro-6m', title: 'Assinatura Mintly Premium — 6 meses', unit_price: 1506.6 })
+      expect(bodies[0].items[0].description).toBe('Assinatura Mintly Premium por 6 meses (180 dias)')
       expect(bodies[0].metadata).toEqual({ tier: 'pro', months: 6, days: 180, payment_id: res.json().payload.paymentId })
     })
 
-    it('o tipo que vale é o do NOSSO registro: um aviso de Pro pago como Básico não vira Pro', async () => {
+    it('o tipo que vale é o do NOSSO registro: um aviso de Premium pago como Basic não vira Premium', async () => {
       useMercadoPago({})
-      const ctx = await openPayment(1) // Básico, R$ 149,90
-      // o valor pago bate com o Básico; o Mercado Pago não decide o tipo
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      const ctx = await openPayment(1) // Basic, R$ 199,00
+      // o valor pago bate com o Basic; o Mercado Pago não decide o tipo
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
       await signedWebhook(ctx.env, '900001')
       const doc = await db(ctx.env).collection('restaurants').findOne({ _id: new ObjectId(ctx.restaurantId) })
       expect(doc?.subscription?.tier).toBe('basic')
@@ -869,7 +869,7 @@ describe('Assinatura (Integration)', () => {
     it('aviso de pagamento aprovado libera o acesso pelo período pago', async () => {
       useMercadoPago({})
       const ctx = await openPayment(3)
-      useMercadoPago({ 900001: approved(ctx.paymentId, 42722) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 56715) })
 
       const res = await signedWebhook(ctx.env, '900001')
       expect(res.statusCode).toBe(200)
@@ -888,7 +888,7 @@ describe('Assinatura (Integration)', () => {
     it('o mesmo aviso repetido (o Mercado Pago reenvia) NÃO soma de novo', async () => {
       useMercadoPago({})
       const ctx = await openPayment(1)
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
 
       await signedWebhook(ctx.env, '900001')
       const first = await getEndsAt(ctx.env, ctx.restaurantId)
@@ -901,7 +901,7 @@ describe('Assinatura (Integration)', () => {
     it('dois avisos SIMULTÂNEOS do mesmo pagamento somam uma vez só', async () => {
       useMercadoPago({})
       const ctx = await openPayment(1)
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
 
       const results = await Promise.all([signedWebhook(ctx.env, '900001'), signedWebhook(ctx.env, '900001'), signedWebhook(ctx.env, '900001')])
       expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200])
@@ -916,7 +916,7 @@ describe('Assinatura (Integration)', () => {
       const ctx = await openPayment(1)
       const current = new Date(Date.now() + 10 * DAY)
       await setEndsAt(ctx.env, ctx.restaurantId, current)
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
 
       await signedWebhook(ctx.env, '900001')
       expect((await getEndsAt(ctx.env, ctx.restaurantId))!.toISOString()).toBe(addDays(current, 30).toISOString())
@@ -925,7 +925,7 @@ describe('Assinatura (Integration)', () => {
     it('valor diferente do que cobramos NÃO libera nada', async () => {
       useMercadoPago({})
       const ctx = await openPayment(12)
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) }) // pagou 150 num plano de 1.530
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) }) // pagou 199 num plano de 2.029,80
 
       const res = await signedWebhook(ctx.env, '900001')
       expect(res.statusCode).toBe(200)
@@ -935,12 +935,12 @@ describe('Assinatura (Integration)', () => {
     it('pagamento recusado ou pendente NÃO libera; recusado é registrado', async () => {
       useMercadoPago({})
       const ctx = await openPayment(1)
-      useMercadoPago({ 900001: { ...approved(ctx.paymentId, 14990), status: 'rejected' } })
+      useMercadoPago({ 900001: { ...approved(ctx.paymentId, 19900), status: 'rejected' } })
       await signedWebhook(ctx.env, '900001')
       expect(await getEndsAt(ctx.env, ctx.restaurantId)).toBeNull()
       expect((await db(ctx.env).collection('payments').findOne({ _id: new ObjectId(ctx.paymentId) }))?.status).toBe('rejected')
 
-      useMercadoPago({ 900002: { ...approved(ctx.paymentId, 14990, '900002'), status: 'in_process' } })
+      useMercadoPago({ 900002: { ...approved(ctx.paymentId, 19900, '900002'), status: 'in_process' } })
       await signedWebhook(ctx.env, '900002')
       expect(await getEndsAt(ctx.env, ctx.restaurantId)).toBeNull()
     })
@@ -949,8 +949,8 @@ describe('Assinatura (Integration)', () => {
       useMercadoPago({})
       const ctx = await openPayment(1)
       useMercadoPago({
-        900001: { ...approved(ctx.paymentId, 14990, '900001'), status: 'rejected' },
-        900002: approved(ctx.paymentId, 14990, '900002'),
+        900001: { ...approved(ctx.paymentId, 19900, '900001'), status: 'rejected' },
+        900002: approved(ctx.paymentId, 19900, '900002'),
       })
       await signedWebhook(ctx.env, '900001')
       expect(await getEndsAt(ctx.env, ctx.restaurantId)).toBeNull()
@@ -964,11 +964,11 @@ describe('Assinatura (Integration)', () => {
       it('estorno desconta os meses que o pagamento deu e a conta volta a ser barrada (402)', async () => {
         useMercadoPago({})
         const ctx = await openPayment(1)
-        useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+        useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
         await signedWebhook(ctx.env, '900001')
         expect((await app.inject({ method: 'GET', url: '/financial-accounts', headers: ctx.auth })).statusCode).toBe(200)
 
-        useMercadoPago({ 900001: refunded(ctx.paymentId, 14990) })
+        useMercadoPago({ 900001: refunded(ctx.paymentId, 19900) })
         const res = await signedWebhook(ctx.env, '900001')
 
         expect(res.statusCode).toBe(200)
@@ -983,10 +983,10 @@ describe('Assinatura (Integration)', () => {
       it('chargeback (charged_back) também desconta', async () => {
         useMercadoPago({})
         const ctx = await openPayment(3)
-        useMercadoPago({ 900001: approved(ctx.paymentId, 42722) })
+        useMercadoPago({ 900001: approved(ctx.paymentId, 56715) })
         await signedWebhook(ctx.env, '900001')
 
-        useMercadoPago({ 900001: { ...approved(ctx.paymentId, 42722), status: 'charged_back' } })
+        useMercadoPago({ 900001: { ...approved(ctx.paymentId, 56715), status: 'charged_back' } })
         await signedWebhook(ctx.env, '900001')
         expect((await app.inject({ method: 'GET', url: '/financial-accounts', headers: ctx.auth })).statusCode).toBe(402)
       })
@@ -996,10 +996,10 @@ describe('Assinatura (Integration)', () => {
         const ctx = await openPayment(1)
         const base = new Date(Date.now() + 60 * DAY)
         await setEndsAt(ctx.env, ctx.restaurantId, base)
-        useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+        useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
         await signedWebhook(ctx.env, '900001') // base + 1 mês
 
-        useMercadoPago({ 900001: refunded(ctx.paymentId, 14990) })
+        useMercadoPago({ 900001: refunded(ctx.paymentId, 19900) })
         await Promise.all([signedWebhook(ctx.env, '900001'), signedWebhook(ctx.env, '900001'), signedWebhook(ctx.env, '900001')])
         await signedWebhook(ctx.env, '900001')
 
@@ -1009,17 +1009,17 @@ describe('Assinatura (Integration)', () => {
       it('estornar UM pagamento não tira o que outro pagamento deu: continua com acesso', async () => {
         useMercadoPago({})
         const first = await openPayment(1)
-        useMercadoPago({ 900001: approved(first.paymentId, 14990) })
+        useMercadoPago({ 900001: approved(first.paymentId, 19900) })
         await signedWebhook(first.env, '900001')
         const afterFirst = (await getEndsAt(first.env, first.restaurantId))!
 
         const second = await checkout(first.auth, 3)
         const secondId = second.json().payload.paymentId as string
-        useMercadoPago({ 900001: approved(first.paymentId, 14990), 900002: approved(secondId, 42722, '900002') })
+        useMercadoPago({ 900001: approved(first.paymentId, 19900), 900002: approved(secondId, 56715, '900002') })
         await signedWebhook(first.env, '900002')
         expect((await getEndsAt(first.env, first.restaurantId))!.toISOString()).toBe(addDays(afterFirst, 90).toISOString())
 
-        useMercadoPago({ 900001: refunded(first.paymentId, 14990), 900002: approved(secondId, 42722, '900002') })
+        useMercadoPago({ 900001: refunded(first.paymentId, 19900), 900002: approved(secondId, 56715, '900002') })
         await signedWebhook(first.env, '900001')
 
         const grantedByFirst = (await db(first.env).collection('payments').findOne({ _id: new ObjectId(first.paymentId) }))!.grantedMs as number
@@ -1032,11 +1032,11 @@ describe('Assinatura (Integration)', () => {
         const ctx = await openPayment(3)
         const base = new Date(Date.now() + 10 * DAY)
         await setEndsAt(ctx.env, ctx.restaurantId, base)
-        useMercadoPago({ 900001: approved(ctx.paymentId, 42722) })
+        useMercadoPago({ 900001: approved(ctx.paymentId, 56715) })
         await signedWebhook(ctx.env, '900001')
         await db(ctx.env).collection('payments').updateOne({ _id: new ObjectId(ctx.paymentId) }, { $unset: { grantedMs: '' } })
 
-        useMercadoPago({ 900001: refunded(ctx.paymentId, 42722) })
+        useMercadoPago({ 900001: refunded(ctx.paymentId, 56715) })
         await signedWebhook(ctx.env, '900001')
         expect((await getEndsAt(ctx.env, ctx.restaurantId))!.toISOString()).toBe(base.toISOString())
       })
@@ -1044,12 +1044,12 @@ describe('Assinatura (Integration)', () => {
       it('estorno de uma tentativa que nunca liberou nada não mexe na assinatura', async () => {
         useMercadoPago({})
         const ctx = await openPayment(1)
-        useMercadoPago({ 900001: approved(ctx.paymentId, 14990, '900001') })
+        useMercadoPago({ 900001: approved(ctx.paymentId, 19900, '900001') })
         await signedWebhook(ctx.env, '900001')
         const granted = await getEndsAt(ctx.env, ctx.restaurantId)
 
         // outro id no provedor, apontando para a mesma cobrança, que veio estornado: não é o que liberou o acesso
-        useMercadoPago({ 900009: refunded(ctx.paymentId, 14990, '900009') })
+        useMercadoPago({ 900009: refunded(ctx.paymentId, 19900, '900009') })
         await signedWebhook(ctx.env, '900009')
 
         expect((await getEndsAt(ctx.env, ctx.restaurantId))!.getTime()).toBe(granted!.getTime())
@@ -1058,14 +1058,14 @@ describe('Assinatura (Integration)', () => {
       it('pagamento estornado ANTES de o aviso de aprovação chegar nunca libera acesso', async () => {
         useMercadoPago({})
         const ctx = await openPayment(1)
-        useMercadoPago({ 900001: refunded(ctx.paymentId, 14990) })
+        useMercadoPago({ 900001: refunded(ctx.paymentId, 19900) })
         await signedWebhook(ctx.env, '900001')
         expect(await getEndsAt(ctx.env, ctx.restaurantId)).toBeNull()
       })
     })
 
     it('pagamento que não é nosso (referência desconhecida) é ignorado com 200', async () => {
-      useMercadoPago({ 900001: approved(new ObjectId().toHexString(), 14990) })
+      useMercadoPago({ 900001: approved(new ObjectId().toHexString(), 19900) })
       const { env, restaurantId } = await signup()
       const res = await signedWebhook(env, '900001')
       expect(res.statusCode).toBe(200)
@@ -1076,7 +1076,7 @@ describe('Assinatura (Integration)', () => {
       useMercadoPago({})
       const ctx = await openPayment(1)
       const other = await signup()
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
 
       await signedWebhook(other.env, '900001') // mesmo pagamento do MP, apontando para o ambiente errado
       expect(await getEndsAt(ctx.env, ctx.restaurantId)).toBeNull()
@@ -1086,7 +1086,7 @@ describe('Assinatura (Integration)', () => {
     it('assinatura do aviso errada → 401 e nem consulta o Mercado Pago', async () => {
       const calls = useMercadoPago({})
       const ctx = await openPayment(1)
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
       const before = calls.length
 
       const res = await signedWebhook(ctx.env, '900001', { secret: 'outro-segredo' })
@@ -1137,7 +1137,7 @@ describe('Assinatura (Integration)', () => {
       useMercadoPago({})
       const ctx = await openPayment(1)
       delete process.env.MP_WEBHOOK_SECRET
-      useMercadoPago({ 900001: approved(ctx.paymentId, 14990) })
+      useMercadoPago({ 900001: approved(ctx.paymentId, 19900) })
       delete process.env.MP_WEBHOOK_SECRET
 
       const res = await app.inject({ method: 'POST', url: `/webhooks/mercadopago?env=${ctx.env}&data.id=900001&type=payment`, payload: {} })

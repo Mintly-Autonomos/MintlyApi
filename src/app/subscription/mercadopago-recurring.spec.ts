@@ -20,7 +20,7 @@ const jsonResponse = (body: unknown, status = 200) => ({
 const input = {
   paymentId: '665f0000000000000000abcd',
   env: 'staging',
-  title: 'Assinatura Mintly Pro — 3 meses (renovação automática)',
+  title: 'Assinatura Mintly Premium — 3 meses (renovação automática)',
   tier: 'pro' as const,
   months: 3 as const,
   days: 90,
