@@ -7,7 +7,7 @@ export const AI_MODEL = 'claude-haiku-5-5'
  * Versão do jeito de escrever. Entra na chave do cache: quando o prompt muda, os textos já guardados no dia (escritos
  * no jeito antigo) não são servidos de novo.
  */
-export const AI_PROMPT_VERSION = 4
+export const AI_PROMPT_VERSION = 5
 
 /** Tamanho máximo do título de um card, em palavras (o card inteiro tem `AI_INSIGHT_MAX_WORDS`). */
 export const AI_INSIGHT_TITLE_MAX_WORDS = 10
@@ -77,6 +77,7 @@ export function buildInsightsPrompt (facts: unknown): string {
     `- title: até ${AI_INSIGHT_TITLE_MAX_WORDS} palavras.`,
     `- title + description juntos: no máximo ${AI_INSIGHT_MAX_WORDS} palavras.`,
     '- Devolva um item em `texts` para cada insight, com o mesmo `index`.',
+    '- Cada insight traz o campo meaning, que diz o que os números dele significam: siga-o à risca. Saldo projetado (projectedBalance) é uma previsão para a data projectedDate: escreva "deve cair para" e nunca "fechou com" ou "tem em caixa". O caixa de hoje é cashToday.',
     '- Valores em reais (R$). Percentuais já estão em "0 a 1" quando o nome do campo terminar em Pct ou for pct (0,32 = 32%). Escreva percentuais com o símbolo % e no máximo 1 casa decimal.',
     '',
     '<dados>',

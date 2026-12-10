@@ -116,7 +116,7 @@ describe('IA do Mintly: rotas /ai (Integration, com a IA falsa)', () => {
       })
       expect(generator.generate).toHaveBeenCalledTimes(1)
       // os dados vêm do servidor: nome do restaurante e o insight real, não o que o cliente quisesse mandar
-      expect(dadosEnviados()).toMatchObject({ restaurantName: 'Cantina a', insights: [{ index: 0, kind: 'taxRegimeNotConfigured', severity: 'info' }] })
+      expect(dadosEnviados()).toMatchObject({ restaurantName: 'Cantina a', cashToday: expect.any(Number), insights: [{ index: 0, kind: 'taxRegimeNotConfigured', severity: 'info', meaning: expect.any(String) }] })
       // o jeito de falar e os limites vão sempre
       expect(generator.generate.mock.calls[0][0].system).toContain('Português do Brasil')
       expect(generator.generate.mock.calls[0][0].user).toContain('no máximo 35 palavras')
