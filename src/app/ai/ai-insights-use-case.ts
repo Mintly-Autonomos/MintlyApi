@@ -12,12 +12,33 @@ import { cleanAiText, countWords, roundMoney, sanitizeFact, stableHash } from '.
 import { TextGenerator, getTextGenerator } from './text-generator'
 
 /** Números e textos de um insight, no formato que vai para a IA (texto de gente já higienizado). */
-function insightFacts (insight: OverviewInsight, index: number): Record<string, unknown> {
+/**
+ * Reteste 02/12, item 3: o que cada número do insight quer dizer. Sem isso a IA leu o saldo PROJETADO do caixa
+ * apertado como "fechou dezembro com R$ 14.769,98 em caixa" e o custo primário como "custo total".
+ */
+const INSIGHT_MEANING: Record<OverviewInsight['kind'], string> = {
+  cashTight: 'Projeção, não o caixa de hoje: com as contas já lançadas, o caixa deve cair para projectedBalance em projectedDate (AAAA-MM-DD), abaixo do caixa mínimo de segurança. Não é o fechamento do mês. O caixa de hoje é o campo cashToday de <dados>.',
+  cmvAboveTarget: 'pct = custo dos ingredientes ÷ vendas em basisMonth; targetMax = teto recomendado; impact = quanto, em R$, o custo dos ingredientes passou do teto.',
+  primeCostAboveTarget: 'pct = custo primário (ingredientes + mão de obra) ÷ vendas em basisMonth; targetMax = teto recomendado. Não é o custo total do negócio.',
+  expenseAnomaly: 'A despesa name (categoria categoryName) ficou excess reais (pctAbove, fração) acima do normal dela.',
+  breakEvenReached: 'No dia day do mês, as vendas já cobriram os custos do mês (ponto de equilíbrio).',
+  taxRegimeNotConfigured: 'O regime tributário do negócio não foi configurado; o imposto pode estar fora das contas.',
+}
+
+/** Nomes que dizem o que o número é (o caixa apertado é uma projeção). */
+const RENAMES: Partial<Record<OverviewInsight['kind'], Record<string, string>>> = {
+  cashTight: { date: 'projectedDate', balance: 'projectedBalance' },
+}
+
+export function insightFacts (insight: OverviewInsight, index: number): Record<string, unknown> {
   const facts: Record<string, unknown> = { index }
+  const renames = RENAMES[insight.kind] ?? {}
   for (const [key, value] of Object.entries(insight)) {
-    if (typeof value === 'number') facts[key] = Math.round(value * 10_000) / 10_000
-    else if (typeof value === 'string') facts[key] = sanitizeFact(value)
+    const name = renames[key] ?? key
+    if (typeof value === 'number') facts[name] = Math.round(value * 10_000) / 10_000
+    else if (typeof value === 'string') facts[name] = sanitizeFact(value)
   }
+  facts.meaning = INSIGHT_MEANING[insight.kind]
   return facts
 }
 
@@ -84,6 +105,7 @@ export class AiInsightsUseCase {
       restaurantName: sanitizeFact(restaurant?.name),
       month: report.referenceMonth,
       revenue: roundMoney(report.cards.revenue.amount),
+      cashToday: roundMoney(report.cards.cashToday.amount),
       netProfit: roundMoney(report.cards.netProfit.amount),
       healthScore: report.health.score,
       healthLabel: sanitizeFact(report.health.label),
