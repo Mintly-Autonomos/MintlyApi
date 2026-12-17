@@ -28,8 +28,13 @@ export async function menuItemRoutes (fastify: FastifyInstance) {
 
   fastify.patch('/:id/price', async (request: any, reply) => controller.updatePrice(request, reply))
   fastify.post('/:id/price-review', async (request: any, reply) => controller.keepPrice(request, reply))
+  // Fase 2: ficha técnica (o custo vem dela) e foto do prato (coleção própria, fora do documento).
+  fastify.put('/:id/recipe', async (request: any, reply) => controller.updateRecipe(request, reply))
+  fastify.get('/:id/photo', async (request: any, reply) => controller.photo(request, reply))
+  fastify.put('/:id/photo', async (request: any, reply) => controller.updatePhoto(request, reply))
+  fastify.delete('/:id/photo', async (request: any, reply) => controller.removePhoto(request, reply))
   fastify.patch('/:id/inactivate', async (request: any, reply) => controller.inactivate(request, reply))
   fastify.patch('/:id/reactivate', async (request: any, reply) => controller.reactivate(request, reply))
 
-  // NOTA: DELETE e GET /:id não existem de propósito — só inativação, como categorias e contas.
+  // NOTA: DELETE e GET /:id do prato não existem de propósito — só inativação, como categorias e contas.
 }
