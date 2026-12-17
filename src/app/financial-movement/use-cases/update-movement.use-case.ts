@@ -9,6 +9,7 @@ import { computeSnapshot, balanceImpact, defaultStatus, resolveDueDate, shouldRe
 import { applyBalanceImpact } from '../movement-balance'
 import { movementToStorage, movementFromStorage } from '../financial-movement-repository'
 import { MovementItemRequest, resolveMovementItems } from '../movement-items'
+import { stockStateOf, syncMovementStock } from '../../stock/movement-stock-sync'
 import { toBusinessDate, toLocalMonth } from '../../reports/shared/period'
 import { assertNotSystemCategory } from '../system-categories'
 import { resolveSaleFields, SaleFields } from '../sale-fields'
@@ -131,6 +132,11 @@ export class UpdateMovementUseCase {
         const channel = changes.channel !== undefined ? changes.channel : mov.channel
 
         const newGross = changes.grossValue ?? num(mov.grossValue)
+        // Fase 2: a saída de uma compra de insumos tem o valor da compra (itens + frete): mudar só aqui desencontraria
+        // do custo dos lotes.
+        if (mov.stockPurchaseId && Math.abs(newGross - num(mov.grossValue)) >= 0.005) {
+          throw new ConflictError('Esta saída veio de uma compra de insumos: o valor dela é o da compra. Para mudar, cancele a compra em Estoque e registre de novo.')
+        }
         // Dia novo informado: meio-dia em São Paulo, como no cadastro (ver `toBusinessDate`).
         const newDate = changes.date ? toBusinessDate(changes.date) : new Date(mov.date)
 
@@ -292,8 +298,14 @@ export class UpdateMovementUseCase {
         await applyBalanceImpact(accounts, new ObjectId(oldAccountId), ctx.restaurantId, oldImpact, -1, session, now)
         await applyBalanceImpact(accounts, new ObjectId(newAccountId), ctx.restaurantId, newImpact, 1, session, now)
 
+        // Fase 2: o vínculo com a compra de insumos não está no schema da v1; passa adiante como estava.
+        if (mov.stockPurchaseId) newDoc.stockPurchaseId = mov.stockPurchaseId
+
         const storageDoc = movementToStorage(newDoc)
         await movements.replaceOne({ _id: mov._id }, storageDoc as any, { session })
+
+        // Fase 2: pratos ou status mudaram → o estoque acompanha (devolve o que saiu e baixa de novo).
+        await syncMovementStock(db, ctx, String(mov._id), stockStateOf(mov), stockStateOf(newDoc, newStatus), session)
 
         updated = movementFromStorage({ ...(storageDoc as any), _id: mov._id })
       })

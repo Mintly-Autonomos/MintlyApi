@@ -25,6 +25,7 @@ import { Resource } from '../../core/types/resource'
 import { escapeRegex } from '../../core/util/escape-regex'
 import { ChangeMovementStatusUseCase } from '../financial-movement/use-cases/change-movement-status.use-case'
 import { RegisterStockPurchaseUseCase } from './register-stock-purchase.use-case'
+import { cancelPurchaseStock, PURCHASE_USED_MESSAGE } from './movement-stock-sync'
 import {
   applyLotAllocations,
   consumeFefo,
@@ -261,40 +262,16 @@ export class StockController {
       return new ResponseBuilder().status(StatusCodes.OK).payload({ message: 'Esta compra já estava cancelada.' }).send(reply)
     }
     const lots = await db(ctx).collection(STOCK_LOTS).find({ restaurantId: ctx.restaurantId, purchaseId: String(purchase._id) }).toArray()
-    if (lots.some((l) => Number(l.qtyRemaining) < Number(l.qtyInitial))) {
-      throw new ConflictError('Parte desta compra já saiu do estoque, então ela não pode ser cancelada. Para corrigir, lance um ajuste no insumo.')
-    }
+    if (lots.some((l) => Number(l.qtyRemaining) < Number(l.qtyInitial) - 0.0005)) throw new ConflictError(PURCHASE_USED_MESSAGE)
 
-    // A saída em Movimentações primeiro: é ela que confere a permissão do perfil.
-    if (purchase.movementId) {
-      const mov = await db(ctx).collection('financial_movements').findOne({ _id: toObjectId(purchase.movementId) ?? undefined, restaurantId: ctx.restaurantId })
-      if (mov && mov.status !== 'cancelled') await this.changeMovementStatus.execute(String(mov._id), 'cancelled', ctx)
-    }
+    // Com saída em Movimentações, cancelar a saída cancela a compra junto, na mesma transação (parte 3): é ela que
+    // confere a permissão do perfil e devolve o saldo da conta.
+    const mov = purchase.movementId && toObjectId(purchase.movementId)
+      ? await db(ctx).collection('financial_movements').findOne({ _id: toObjectId(purchase.movementId)!, restaurantId: ctx.restaurantId })
+      : null
+    if (mov && mov.status !== 'cancelled') await this.changeMovementStatus.execute(String(mov._id), 'cancelled', ctx)
+    else await inTransaction((session) => cancelPurchaseStock(db(ctx), ctx, String(purchase._id), session))
 
-    await inTransaction(async (session) => {
-      const database = db(ctx)
-      for (const lot of lots) {
-        await database.collection(STOCK_LOTS).updateOne(
-          { _id: lot._id, restaurantId: ctx.restaurantId },
-          { $set: { qtyRemaining: 0, 'audit.updatedAt': new Date(), 'audit.updatedBy': ctx.userId } },
-          { session },
-        )
-        await recordStockMove(database, ctx, {
-          stockItemId: lot.stockItemId,
-          kind: StockMoveKind.PurchaseCancel,
-          qty: -Number(lot.qtyInitial),
-          value: -Number(lot.qtyInitial) * Number(lot.unitCost),
-          lots: [{ lotId: String(lot._id), qty: -Number(lot.qtyInitial), unitCost: Number(lot.unitCost) }],
-          refId: String(purchase._id),
-        }, session)
-        await refreshStockItem(database, ctx, lot.stockItemId, session)
-      }
-      await database.collection(STOCK_PURCHASES).updateOne(
-        { _id: purchase._id, restaurantId: ctx.restaurantId },
-        { $set: { status: StockPurchaseStatus.Cancelled, 'audit.updatedAt': new Date(), 'audit.updatedBy': ctx.userId } },
-        { session },
-      )
-    })
     return new ResponseBuilder().status(StatusCodes.OK).payload({ message: 'Compra cancelada. Os lotes saíram do estoque e a saída em Movimentações foi cancelada.' }).send(reply)
   }
 

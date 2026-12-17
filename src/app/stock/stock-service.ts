@@ -86,6 +86,7 @@ export async function recordStockMove (
     refId?: string
     date?: Date
     note?: string
+    missingQty?: number
   },
   session: ClientSession,
 ): Promise<Record<string, any>> {
@@ -98,6 +99,7 @@ export async function recordStockMove (
     value: roundMoney(move.value),
     lots: move.lots,
     ...(move.refId ? { refId: move.refId } : {}),
+    ...(move.missingQty && move.missingQty > 0 ? { missingQty: roundQty(move.missingQty) } : {}),
     date: move.date ?? now,
     ...(move.note ? { note: move.note } : {}),
     audit: { createdAt: now, updatedAt: now, createdBy: ctx.userId, updatedBy: ctx.userId },
@@ -135,6 +137,8 @@ export async function consumeFefo (
     refId: p.refId,
     note: p.note,
     date: p.date,
+    // Venda que pediu mais do que havia: o que faltou fica registrado (a venda não é barrada).
+    missingQty: pick.missing,
   }, session)
   const item = await refreshStockItem(db, ctx, p.stockItemId, session)
   return { pick, move, item }

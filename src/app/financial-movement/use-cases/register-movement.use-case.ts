@@ -9,6 +9,7 @@ import { FinancialMovementRepository, movementToStorage, movementFromStorage, du
 import { computeSnapshot, defaultStatus, balanceImpact, resolveDueDate, resolveSettledAt, resolveMovementSubcategory, BalanceImpact } from '../movement-rules'
 import { applyBalanceImpact, applyBalanceImpacts } from '../movement-balance'
 import { MovementItemRequest, StoredMovementItem, resolveMovementItems, resolveMovementItemsFrom } from '../movement-items'
+import { stockStateOf, syncMovementStock } from '../../stock/movement-stock-sync'
 import { toBusinessDate } from '../../reports/shared/period'
 import { assertNotSystemCategory } from '../system-categories'
 import { resolveSaleFields } from '../sale-fields'
@@ -221,6 +222,9 @@ export class RegisterMovementUseCase {
         //    escopado por restaurantId — via helper compartilhado).
         await applyBalanceImpact(accounts, account!._id, ctx.restaurantId, impact, 1, session, now)
 
+        // Fase 2: venda com pratos baixa os insumos pela ficha técnica, na mesma transação.
+        await syncMovementStock(db, ctx, String(insertRes.insertedId), null, stockStateOf(doc), session)
+
         created = movementFromStorage({ ...(storageDoc as any), _id: insertRes.insertedId })
       }
       if (outerSession) await run()
@@ -238,6 +242,9 @@ export class RegisterMovementUseCase {
    * e pratos são lidos uma vez só, a duplicidade é conferida numa consulta só, as movimentações entram
    * num `insertMany` e o saldo de cada conta recebe um único `$inc` com a soma. O custo no banco passa
    * a ser de umas poucas operações, não de umas cinco por linha.
+   *
+   * Fase 2: a importação NÃO baixa estoque. Ela costuma trazer vendas antigas (de planilha), e baixar meses de
+   * vendas de uma vez zeraria o estoque de hoje. O estoque acompanha as vendas lançadas a partir de agora.
    *
    * É tudo ou nada: se qualquer linha tiver problema (conta inexistente, duplicata, schema...), nada é
    * gravado e o resultado traz o erro de cada linha com problema, todos de uma vez.
