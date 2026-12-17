@@ -1,3 +1,10 @@
 export enum Resource {
-  Person = 'Person'
+  Person = 'Person',
+  Restaurant = 'Restaurant',
+  FinancialAccount = 'FinancialAccount',
+  FinancialCategory = 'FinancialCategory',
+  FinancialMovement = 'FinancialMovement',
+  MenuItem = 'MenuItem',
+  Member = 'Member',
+  User = 'User'
 }

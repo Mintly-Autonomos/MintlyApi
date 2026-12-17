@@ -4,41 +4,97 @@ import swagger from '@fastify/swagger'
 import swaggerUi from '@fastify/swagger-ui'
 import { SapphireValidationError } from '@ascendance-hub/sapphire-core'
 import { personRoutes } from '../../app/person/person-routes'
+import { financialAccountRoutes } from '../../app/financial-account/financial-account-routes'
+import { financialCategoryRoutes } from '../../app/financial-category/financial-category-routes'
+import { menuItemRoutes } from '../../app/menu-item/menu-item-routes'
+import { financialMovementRoutes } from '../../app/financial-movement/financial-movement-routes'
+import { cashFlowRoutes } from '../../app/reports/cash-flow/cash-flow-routes'
+import { resultRoutes } from '../../app/reports/result/result-routes'
+import { expensesRoutes } from '../../app/reports/expenses/expenses-routes'
+import { timeseriesRoutes } from '../../app/reports/timeseries/timeseries-routes'
+import { overviewRoutes } from '../../app/dashboard/overview-routes'
+import { aiRoutes } from '../../app/ai/ai-routes'
+import { userRoutes } from '../../app/user/user-routes'
+import { restaurantAccountRoutes } from '../../app/restaurant/restaurant-account-routes'
+import { restaurantRoutes } from '../../app/restaurant/restaurant-routes'
 import { healthRoutes } from '../../app/health/health-routes'
 import { authRoutes } from '../../app/auth/auth-routes'
 import { verifyJwt } from '../../core/hooks/verify-jwt'
+import { requireActiveSubscription } from '../../core/hooks/require-active-subscription'
+import { enforceAccessLevel } from '../../app/auth/access-control'
+import { adminRoutes, subscriptionRoutes, webhookRoutes } from '../../app/subscription/subscription-routes'
 import { BaseError } from '../../core/errors/core/base-error'
+import { assertValidEnv } from '../../app/environment/env-allowlist'
+import { buildCorsOriginChecker } from '../../core/config/cors-origins'
 
-export async function buildServer (server: FastifyInstance = Fastify()): Promise<FastifyInstance> {
-  await server.register(cors, { origin: true })
+// O default do Fastify (1 MiB) estoura com a foto de perfil: 1 MB de imagem vira ~1,4 MB em
+// base64 dentro do JSON do signup. 2 MiB cobre o teto da foto com folga, sem abrir demais.
+const BODY_LIMIT_BYTES = 2 * 1024 * 1024
 
-  await server.register(swagger, {
-    openapi: {
-      openapi: '3.0.3',
-      info: {
-        title: 'Mintly API',
-        description: 'Mintly backend API documentation',
-        version: '1.0.0',
-      },
-      servers: [
-        {
-          url: process.env.API_URL ?? 'http://localhost:3000',
-          description: 'Current environment',
-        },
-      ],
-      tags: [
-        { name: 'people', description: 'People endpoints' },
-        { name: 'system', description: 'System endpoints' },
-      ],
+export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit: BODY_LIMIT_BYTES })): Promise<FastifyInstance> {
+  // Allowlist por CORS_ORIGINS (P4) — ver core/config/cors-origins.ts.
+  // Negar CORS NÃO é bloquear a requisição no servidor: é só omitir o header
+  // `Access-Control-Allow-Origin` na resposta. Quem recusa é o navegador, do lado
+  // do cliente — a API responde normalmente. Por isso o callback recebe `false`
+  // sem erro; passar um `Error` faria o @fastify/cors chamar `next(error)`, que cairia
+  // no setErrorHandler genérico abaixo e devolveria 500, poluindo logs/alertas como
+  // se fosse bug real a cada origem não cadastrada (esperado em produção).
+  const isOriginAllowed = buildCorsOriginChecker()
+  await server.register(cors, {
+    origin: (origin, callback) => {
+      callback(null, isOriginAllowed(origin))
     },
+    // O app manda o token no cabeçalho, sem cookie; mesmo assim, navegador ou extensão que faça a chamada com
+    // credenciais recusava a resposta sem este cabeçalho e a Visão Geral ficava em branco (relatório de testes).
+    // Só vale para as origens da lista acima.
+    credentials: true,
+    // O navegador guarda a resposta do preflight por 10 min: menos uma ida e volta antes de cada chamada.
+    maxAge: 600,
   })
 
-  await server.register(swaggerUi, {
-    routePrefix: '/documentation',
-    uiConfig: {
-      docExpansion: 'list',
-      deepLinking: false,
-    },
+  // Documentação (Swagger) só fora de produção: em prod, /documentation exporia
+  // publicamente todo o mapa de rotas/contratos da API.
+  if (process.env.NODE_ENV !== 'production') {
+    await server.register(swagger, {
+      openapi: {
+        openapi: '3.0.3',
+        info: {
+          title: 'Mintly API',
+          description: 'Mintly backend API documentation',
+          version: '1.0.0',
+        },
+        servers: [
+          {
+            url: process.env.API_URL ?? 'http://localhost:3000',
+            description: 'Current environment',
+          },
+        ],
+        tags: [
+          { name: 'people', description: 'People endpoints' },
+          { name: 'system', description: 'System endpoints' },
+        ],
+      },
+    })
+
+    await server.register(swaggerUi, {
+      routePrefix: '/documentation',
+      uiConfig: {
+        docExpansion: 'list',
+        deepLinking: false,
+      },
+    })
+  }
+
+  // Valida o header `env` contra a allowlist (app.valid_environments) quando
+  // presente — rotas sem env (ex.: /health) passam direto; env ausente segue
+  // tratado pelo MissingEnvError na montagem do contexto. Permissivo quando a
+  // allowlist está vazia (dev/testes). Ver env-allowlist.ts.
+  server.addHook('onRequest', async (request) => {
+    const rawEnv = request.headers.env
+    const env = Array.isArray(rawEnv) ? rawEnv[0] : rawEnv
+    if (env && String(env).trim() !== '') {
+      await assertValidEnv(String(env))
+    }
   })
 
   server.addHook('onSend', async (_request, reply, payload) => {
@@ -47,6 +103,16 @@ export async function buildServer (server: FastifyInstance = Fastify()): Promise
   })
 
   server.setErrorHandler((error, _request, reply) => {
+    // Erro de validação de schema do Fastify (body/params/query): 400 no mesmo
+    // envelope de validação, senão cairia no 500 genérico abaixo.
+    if ((error as { validation?: unknown }).validation) {
+      return reply.status(400).send({
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed',
+        details: (error as { validation?: unknown }).validation,
+      })
+    }
+
     if (error instanceof BaseError) {
       return reply.status(error.statusCode).send({
         code: error.code,
@@ -74,12 +140,48 @@ export async function buildServer (server: FastifyInstance = Fastify()): Promise
   await server.register(healthRoutes)
   await server.register(authRoutes, { prefix: '/auth' })
 
+  // Webhooks dos provedores de pagamento: PÚBLICOS (o provedor não manda JWT). A segurança está na
+  // assinatura do aviso e em reconsultar o pagamento no provedor — ver SubscriptionController.
+  await server.register(webhookRoutes, { prefix: '/webhooks' })
+
+  // Administração (presente de 1 dia): público, mas só com a chave ADMIN_API_KEY; sem ela configurada a rota não existe (404).
+  await server.register(adminRoutes, { prefix: '/admin' })
+
+  // Assinatura: exige login, mas fica FORA do portão de assinatura — é por aqui que quem não tem assina.
+  await server.register(async (subscriptionScope: FastifyInstance) => {
+    subscriptionScope.addHook('preHandler', verifyJwt)
+    await subscriptionScope.register(subscriptionRoutes, { prefix: '/subscription' })
+    // Conta de quem está logado e pedido de exclusão: também sem o portão — trocar a senha, o e-mail ou pedir
+    // a exclusão precisa funcionar com a assinatura vencida.
+    await subscriptionScope.register(userRoutes, { prefix: '/users' })
+    await subscriptionScope.register(restaurantAccountRoutes, { prefix: '/restaurants' })
+  })
+
   // Rotas protegidas — exigem Bearer token válido. verifyJwt lança
   // UnauthorizedError, convertido pelo error handler no mesmo envelope (AUTH-0001).
+  // E exigem ASSINATURA VÁLIDA: sem ela, 402 (SUBSCRIPTION-0001) e o front leva à tela de assinatura.
   await server.register(async (protectedScope: FastifyInstance) => {
     protectedScope.addHook('preHandler', verifyJwt)
+    protectedScope.addHook('preHandler', requireActiveSubscription)
+    // Perfil do funcionário (E.3): Operação não vê relatórios nem muda cadastros.
+    protectedScope.addHook('preHandler', enforceAccessLevel)
     await protectedScope.register(personRoutes, { prefix: '/people' })
+
+    await protectedScope.register(financialAccountRoutes, { prefix: '/financial-accounts' })
+    await protectedScope.register(financialCategoryRoutes, { prefix: '/financial-categories' })
+    await protectedScope.register(menuItemRoutes, { prefix: '/menu-items' })
+
+    await protectedScope.register(financialMovementRoutes, { prefix: '/financial-movements' })
+    await protectedScope.register(cashFlowRoutes, { prefix: '/reports' })
+    await protectedScope.register(resultRoutes, { prefix: '/reports' })
+    await protectedScope.register(expensesRoutes, { prefix: '/reports' })
+    await protectedScope.register(timeseriesRoutes, { prefix: '/reports' })
+    await protectedScope.register(overviewRoutes, { prefix: '/dashboard' })
+    await protectedScope.register(aiRoutes, { prefix: '/ai' })
+    await protectedScope.register(restaurantRoutes, { prefix: '/restaurants' })
   })
+
+  // await server.register(financialAccountRoutes, { prefix: '/financial-accounts' })
 
   return server
 }

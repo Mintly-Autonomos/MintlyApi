@@ -6,7 +6,7 @@ import * as jwtModule from '../../infrastructure/jwt/jwt-service'
 vi.mock('../../infrastructure/jwt/jwt-service')
 
 function makeRequest (authorization?: string): any {
-  return { headers: authorization ? { authorization } : {} }
+  return { headers: { env: 'test', ...(authorization ? { authorization } : {}) } }
 }
 
 describe('verifyJwt', () => {
@@ -37,6 +37,11 @@ describe('verifyJwt', () => {
     it('lança UnauthorizedError', async () => {
       validate.mockResolvedValue({ succeeded: false, failureReason: 'Token expirado' })
       await expect(verifyJwt(makeRequest('Bearer token-invalido'))).rejects.toBeInstanceOf(UnauthorizedError)
+    })
+
+    it('usa mensagem padrão "Token inválido" quando não há failureReason', async () => {
+      validate.mockResolvedValue({ succeeded: false, failureReason: null })
+      await expect(verifyJwt(makeRequest('Bearer token-invalido'))).rejects.toThrow('Token inválido')
     })
   })
 

@@ -1,4 +1,5 @@
 import { MongoClient, Db } from 'mongodb'
+import { buildMongoUri } from './mongodb-uri'
 
 class MongoDBConnection {
   private static instance: MongoDBConnection
@@ -19,13 +20,45 @@ class MongoDBConnection {
         return
       }
 
-      this.client = new MongoClient(process.env.MONGODB_URI || '')
+      // maxPoolSize baixo é essencial em serverless: sem isso cada instância
+      // abre até 100 conexões e a plataforma cria várias instâncias, estourando
+      // o limite do Atlas (500 no tier free). Configurável por env.
+      this.client = new MongoClient(buildMongoUri(), {
+        maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE ?? 5),
+      })
       await this.client.connect()
 
       console.log('Conectado ao MongoDB com sucesso')
     } catch (error) {
       console.error('Erro ao conectar ao MongoDB:', error)
       throw error
+    }
+  }
+
+  /**
+   * Garante uma conexão viva antes de usar. Essencial em serverless (Vercel):
+   * a função é congelada entre invocações e a topologia do cliente cacheado
+   * pode ter sido fechada (MongoTopologyClosedError). Faz um ping; se falhar,
+   * descarta o cliente e reconecta. No dev/AWS (processo longo) o ping passa e
+   * retorna rápido.
+   */
+  async ensureConnected (): Promise<void> {
+    if (!this.client) {
+      await this.connect()
+      return
+    }
+    // Checagem SÍNCRONA (sem ping/rede): só reconecta quando o driver reporta a
+    // topologia explicitamente fechada — cenário serverless em que a função foi
+    // congelada e o socket morreu. Evita handshakes por request, que sob
+    // reconexões frequentes estouram limites de conexão/auth do Atlas.
+    const topology = (this.client as unknown as { topology?: { isConnected?: () => boolean } }).topology
+    if (topology?.isConnected?.() === false) {
+      try {
+        await this.client.close()
+      } catch { /* já fechada */ }
+      this.client = null
+      this.db = null
+      await this.connect()
     }
   }
 

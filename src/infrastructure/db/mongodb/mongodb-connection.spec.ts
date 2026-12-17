@@ -57,5 +57,20 @@ describe('MongoDBConnection', () => {
       conn.setDatabase('default')
       expect(conn.getDatabase().databaseName).toBe('default')
     })
+
+    it('ensureConnected é no-op quando a topologia está viva', async () => {
+      const clientAntes = conn.getClient()
+      await expect(conn.ensureConnected()).resolves.toBeUndefined()
+      expect(conn.isConnected()).toBe(true)
+      expect(conn.getClient()).toBe(clientAntes) // não reconectou
+    })
+
+    it('ensureConnected reconecta quando não há cliente', async () => {
+      await conn.disconnect()
+      expect(conn.isConnected()).toBe(false)
+      await conn.ensureConnected()
+      expect(conn.isConnected()).toBe(true)
+      await expect(conn.getClient().db('admin').command({ ping: 1 })).resolves.toBeDefined()
+    })
   })
 })
