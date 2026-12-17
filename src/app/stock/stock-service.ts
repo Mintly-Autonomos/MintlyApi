@@ -4,6 +4,7 @@ import type { FefoPick } from 'mintly-lib'
 import { RequestContext } from '../../core/context/request-context'
 import { NotFoundError } from '../../core/errors/core/not-found-error'
 import { Resource } from '../../core/types/resource'
+import { refreshRecipeCosts } from '../menu-item/menu-recipe-service'
 
 /**
  * Operações do estoque que mais de uma rota usa (compra, ajuste e, na fatia 3, a venda). Todas recebem a sessão
@@ -50,6 +51,8 @@ export async function refreshStockItem (
     { returnDocument: 'after', session },
   )
   if (!updated) throw new NotFoundError(Resource.StockItem, stockItemId)
+  // Fase 2, ficha técnica: o custo dos pratos que usam este insumo acompanha o novo custo médio.
+  await refreshRecipeCosts(db, ctx, [stockItemId], session)
   return updated
 }
 

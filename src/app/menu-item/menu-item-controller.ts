@@ -11,13 +11,25 @@ import {
   MenuItem,
   MenuItemPriceAlert,
   RecordStatus,
+  menuItemPhotoUpdateSchema,
+  menuItemRecipeUpdateSchema,
+  recipeCost,
+  roundQty,
 } from 'mintly-lib'
+import type { RecipeLine } from 'mintly-lib'
+import MongoDBConnection from '../../infrastructure/db/mongodb/mongodb-connection'
+import { ValidationError } from '../../core/errors/core/validation-error'
+import { loadRecipeStock } from './menu-recipe-service'
 import { MenuItemRepository } from './menu-item-repository'
 import { NotFoundError } from '../../core/errors/core/not-found-error'
 import { Resource } from '../../core/types/resource'
 import { escapeRegex } from '../../core/util/escape-regex'
 import { daysSince, staleCutoff } from './menu-item-rules'
 import { RestaurantRepository } from '../restaurant/restaurant-repository'
+
+/** Fotos dos pratos (fase 2): coleção própria, um documento por prato. */
+const MENU_ITEM_PHOTOS = 'menu_item_photos'
+const RECIPE_COST_MESSAGE = 'O custo deste prato vem da ficha técnica e se atualiza com o custo dos insumos. Para digitar o custo, remova a ficha.'
 
 export class MenuItemController extends CrudController<MenuItem, string> {
   constructor (private readonly repo: MenuItemRepository) {
@@ -36,6 +48,11 @@ export class MenuItemController extends CrudController<MenuItem, string> {
    * o update genérico gravaria `null`, então o campo é removido à parte.
    */
   async update (id: string, item: any, source?: ContextSource): Promise<ResponseStructure> {
+    // Fase 2: com ficha técnica o custo é calculado, não digitado.
+    if (item && item.cost !== undefined) {
+      const current = await this.loadOwn(id, source)
+      if ((current.recipe?.length ?? 0) > 0) throw new ValidationError(RECIPE_COST_MESSAGE)
+    }
     if (!item || item.priceSensitivity !== null) return super.update(id, item, source)
     const { priceSensitivity: _limpar, ...rest } = item
     if (Object.keys(rest).length > 0) await super.update(id, rest, source)
@@ -118,6 +135,73 @@ export class MenuItemController extends CrudController<MenuItem, string> {
       daysSinceReview: daysSince(item.priceReviewedAt, now),
     }))
     return new ResponseBuilder().status(StatusCodes.OK).payload(alerts as any).send(reply)
+  }
+
+  /**
+   * PUT /:id/recipe — troca a ficha técnica (fase 2). Com linhas, o custo do prato passa a ser a soma delas ao
+   * custo atual dos insumos. Lista vazia remove a ficha: o custo fica o último calculado e volta a ser digitado.
+   */
+  async updateRecipe (request: any, reply: any) {
+    const { id } = request.params
+    const { recipe } = menuItemRecipeUpdateSchema.parse(request.body ?? {}) as { recipe: RecipeLine[] }
+    const ctx = buildRequestContext(request)
+    await this.loadOwn(id, request)
+    if (recipe.length === 0) {
+      const updated = await this.repo.applyUnset(id, ['recipe'], ctx)
+      return new ResponseBuilder().status(StatusCodes.OK).payload(updated as any).send(reply)
+    }
+    const ids = recipe.map((l) => l.stockItemId)
+    if (new Set(ids).size !== ids.length) throw new ValidationError('Cada insumo entra uma vez só na ficha técnica: some as quantidades na mesma linha.')
+    const stock = await loadRecipeStock(this.db(ctx), ctx.restaurantId, ids)
+    if (ids.some((sid) => !stock.has(sid))) throw new ValidationError('Um dos insumos da ficha técnica não existe neste restaurante. Atualize a página e tente de novo.')
+    const lines = recipe.map((l) => ({ stockItemId: l.stockItemId, qty: roundQty(l.qty) }))
+    const cost = recipeCost(lines, stock).total
+    const updated = await this.repo.applySet(id, { recipe: lines, cost }, ctx)
+    return new ResponseBuilder().status(StatusCodes.OK).payload(updated as any).send(reply)
+  }
+
+  /** GET /:id/photo — a foto do prato (data URL), ou `null`. */
+  async photo (request: any, reply: any) {
+    const { id } = request.params
+    const ctx = buildRequestContext(request)
+    const item = await this.loadOwn(id, request)
+    const doc = await this.db(ctx).collection(MENU_ITEM_PHOTOS).findOne({ restaurantId: ctx.restaurantId, menuItemId: id })
+    return new ResponseBuilder().status(StatusCodes.OK)
+      .payload({ photo: doc?.photo ?? null, photoUpdatedAt: doc ? (item.photoUpdatedAt ?? null) : null } as any)
+      .send(reply)
+  }
+
+  /** PUT /:id/photo — troca a foto do prato. */
+  async updatePhoto (request: any, reply: any) {
+    const { id } = request.params
+    const { photo } = menuItemPhotoUpdateSchema.parse(request.body ?? {}) as { photo: string }
+    const ctx = buildRequestContext(request)
+    await this.loadOwn(id, request)
+    const now = new Date()
+    await this.db(ctx).collection(MENU_ITEM_PHOTOS).updateOne(
+      { restaurantId: ctx.restaurantId, menuItemId: id },
+      {
+        $set: { photo, 'audit.updatedAt': now, 'audit.updatedBy': ctx.userId },
+        $setOnInsert: { restaurantId: ctx.restaurantId, menuItemId: id, 'audit.createdAt': now, 'audit.createdBy': ctx.userId },
+      },
+      { upsert: true },
+    )
+    await this.repo.applySet(id, { photoUpdatedAt: now }, ctx)
+    return new ResponseBuilder().status(StatusCodes.OK).payload({ photo, photoUpdatedAt: now } as any).send(reply)
+  }
+
+  /** DELETE /:id/photo — remove a foto do prato. */
+  async removePhoto (request: any, reply: any) {
+    const { id } = request.params
+    const ctx = buildRequestContext(request)
+    await this.loadOwn(id, request)
+    await this.db(ctx).collection(MENU_ITEM_PHOTOS).deleteOne({ restaurantId: ctx.restaurantId, menuItemId: id })
+    await this.repo.applyUnset(id, ['photoUpdatedAt'], ctx)
+    return new ResponseBuilder().status(StatusCodes.OK).payload({ photo: null, photoUpdatedAt: null } as any).send(reply)
+  }
+
+  private db (ctx: { env: string }) {
+    return MongoDBConnection.getInstance().getDatabase(ctx.env)
   }
 
   async inactivate (request: any, reply: any) {

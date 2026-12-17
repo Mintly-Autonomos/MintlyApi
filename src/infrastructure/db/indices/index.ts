@@ -12,6 +12,7 @@ import * as stockItems from './stock-items'
 import * as stockLots from './stock-lots'
 import * as stockPurchases from './stock-purchases'
 import * as stockMoves from './stock-moves'
+import * as menuItemPhotos from './menu-item-photos'
 
 /**
  * Registro de módulos de índice — um por collection.
@@ -22,7 +23,7 @@ import * as stockMoves from './stock-moves'
  * quando o índice já existe, o runner roda tudo a cada deploy com segurança,
  * por ambiente (o env define o banco em `getDatabase(env)`).
  */
-const modules = [financialAccounts, financialMovements, financialCategories, menuItems, movementImports, payments, auditLogs, aiUsage, aiCache, stockItems, stockLots, stockPurchases, stockMoves]
+const modules = [financialAccounts, financialMovements, financialCategories, menuItems, movementImports, payments, auditLogs, aiUsage, aiCache, stockItems, stockLots, stockPurchases, stockMoves, menuItemPhotos]
 
 /**
  * Garante (idempotente) todos os índices registrados no banco do `env`.
