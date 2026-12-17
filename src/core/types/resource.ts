@@ -6,5 +6,8 @@ export enum Resource {
   FinancialMovement = 'FinancialMovement',
   MenuItem = 'MenuItem',
   Member = 'Member',
-  User = 'User'
+  User = 'User',
+  StockItem = 'StockItem',
+  StockLot = 'StockLot',
+  StockPurchase = 'StockPurchase'
 }

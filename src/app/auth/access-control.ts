@@ -18,7 +18,7 @@ import { AuthRepository } from './auth-repository'
  */
 
 export const REPORTS_DENIED = `Seu perfil (${MEMBER_PROFILE_LABEL[MemberProfile.Operations]}) não tem acesso aos relatórios.`
-export const SETUP_DENIED = `Seu perfil (${MEMBER_PROFILE_LABEL[MemberProfile.Operations]}) não muda cadastros: contas, categorias e cardápio ficam com o dono ou o gerente.`
+export const SETUP_DENIED = `Seu perfil (${MEMBER_PROFILE_LABEL[MemberProfile.Operations]}) não muda cadastros: contas, categorias, cardápio e insumos ficam com o dono ou o gerente.`
 export const PERSONNEL_DENIED = `Seu perfil (${MEMBER_PROFILE_LABEL[MemberProfile.Operations]}) não vê nem lança movimentações de mão de obra (salários, pró-labore, encargos e freelancers).`
 const OP = MEMBER_PROFILE_LABEL[MemberProfile.Operations]
 /** Decisões do Nathan (problemas de 23/11). */
@@ -28,7 +28,7 @@ export const NOT_OWN_MOVEMENT_DENIED = `Seu perfil (${OP}) só altera os lançam
 export const CLOSED_MONTH_DENIED = `Seu perfil (${OP}) só altera lançamentos do mês atual.`
 
 const REPORT_PREFIXES = ['/reports', '/dashboard', '/ai']
-const SETUP_PREFIXES = ['/financial-accounts', '/financial-categories', '/menu-items']
+const SETUP_PREFIXES = ['/financial-accounts', '/financial-categories', '/menu-items', '/stock/items']
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 const startsWithSegment = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
