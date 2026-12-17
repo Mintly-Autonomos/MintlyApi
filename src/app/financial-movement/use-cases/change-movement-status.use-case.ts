@@ -9,6 +9,7 @@ import { startOfLocalDay, toLocalDay, toLocalMonth } from '../../reports/shared/
 import { Resource } from '../../../core/types/resource'
 import { applyStatusTransition } from '../movement-status'
 import { movementFromStorage } from '../financial-movement-repository'
+import { stockStateOf, syncMovementStock } from '../../stock/movement-stock-sync'
 import { assertCategoryAllowed, assertOwnCurrentMovement, hidesPersonnel, isOperationsOnly } from '../../auth/access-control'
 
 const VALID = new Set<string>([MovementStatus.Pending, MovementStatus.Settled, MovementStatus.Cancelled])
@@ -149,6 +150,9 @@ export class ChangeMovementStatusUseCase {
           now: new Date(),
           settledAt: informedSettledAt,
         })
+
+        // Fase 2: venda cancelada devolve os insumos; saída de compra de insumos cancelada cancela a compra.
+        await syncMovementStock(db, ctx, String(mov._id), stockStateOf(mov), stockStateOf(mov, newStatus), session)
 
         // Transferência (S3.2): o outro lado acompanha (cancelar um lado sem o outro tiraria dinheiro do nada).
         if (mov.transferId) {
