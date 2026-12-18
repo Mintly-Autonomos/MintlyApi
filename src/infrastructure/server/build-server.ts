@@ -30,7 +30,7 @@ import { buildCorsOriginChecker } from '../../core/config/cors-origins'
 import { notificationRoutes, platformAuthRoutes, platformRoutes } from '../../app/platform/platform-routes'
 import { accountingAuthRoutes, accountingRoutes, restaurantAccountingRoutes } from '../../app/accounting/accounting-routes'
 import { rejectAccountantSession } from '../../app/accounting/accounting-access'
-import { operationAuthRoutes, operationRoutes, restaurantOperationRoutes } from '../../app/operation/operation-routes'
+import { operationAuthRoutes, operationRoutes, operationWebhookRoutes, restaurantOperationRoutes } from '../../app/operation/operation-routes'
 import { verifyPlatformJwt } from '../../app/platform/platform-auth'
 import { rejectBannedRestaurant } from '../../app/platform/reject-banned'
 import { recordPlatformLog, recordRouteSample } from '../../app/platform/platform-logs'
@@ -171,6 +171,7 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
   // Webhooks dos provedores de pagamento: PÚBLICOS (o provedor não manda JWT). A segurança está na
   // assinatura do aviso e em reconsultar o pagamento no provedor — ver SubscriptionController.
   await server.register(webhookRoutes, { prefix: '/webhooks' })
+  await server.register(operationWebhookRoutes, { prefix: '/webhooks' })
 
   // Fase 2, parte 6: painel do administrador do sistema. Login próprio (público, com bloqueio por tentativas) e
   // o resto com o token do painel, que não abre rota de restaurante (e vice-versa).

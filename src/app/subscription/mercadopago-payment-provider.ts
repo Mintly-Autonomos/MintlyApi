@@ -233,24 +233,31 @@ export class MercadoPagoPaymentProvider implements PaymentProvider {
     if (!res.ok) throw new Error(`Mercado Pago recusou cancelar a assinatura ${preapprovalId} (HTTP ${res.status}).`)
   }
 
-  /** x-signature: "ts=…,v1=…"; v1 = HMAC-SHA256(segredo, "id:<data.id>;request-id:<x-request-id>;ts:<ts>;"). */
   private assertSignature (request: WebhookRequest, dataId: string): void {
-    const header = String(request.headers['x-signature'] ?? '')
-    const requestId = String(request.headers['x-request-id'] ?? '')
-    const parts = Object.fromEntries(header.split(',').map((kv) => {
-      const [k, ...v] = kv.trim().split('=')
-      return [k, v.join('=')]
-    }))
-    const ts = parts.ts
-    const v1 = parts.v1
-    if (!ts || !v1) throw new UnauthorizedError('Assinatura do webhook ausente')
-
-    const id = /^[a-z0-9]+$/i.test(dataId) ? dataId.toLowerCase() : dataId
-    const manifest = `id:${id};request-id:${requestId};ts:${ts};`
-    const expected = createHmac('sha256', this.config.webhookSecret as string).update(manifest).digest('hex')
-
-    const a = Buffer.from(expected)
-    const b = Buffer.from(v1)
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedError('Assinatura do webhook inválida')
+    assertMercadoPagoSignature(this.config.webhookSecret as string, request, dataId)
   }
+}
+
+/**
+ * x-signature: "ts=…,v1=…"; v1 = HMAC-SHA256(segredo, "id:<data.id>;request-id:<x-request-id>;ts:<ts>;").
+ * Também usada pelo aviso dos pagamentos de pedido (parte 8b), com o segredo do aplicativo de OAuth.
+ */
+export function assertMercadoPagoSignature (secret: string, request: WebhookRequest, dataId: string): void {
+  const header = String(request.headers['x-signature'] ?? '')
+  const requestId = String(request.headers['x-request-id'] ?? '')
+  const parts = Object.fromEntries(header.split(',').map((kv) => {
+    const [k, ...v] = kv.trim().split('=')
+    return [k, v.join('=')]
+  }))
+  const ts = parts.ts
+  const v1 = parts.v1
+  if (!ts || !v1) throw new UnauthorizedError('Assinatura do webhook ausente')
+
+  const id = /^[a-z0-9]+$/i.test(dataId) ? dataId.toLowerCase() : dataId
+  const manifest = `id:${id};request-id:${requestId};ts:${ts};`
+  const expected = createHmac('sha256', secret).update(manifest).digest('hex')
+
+  const a = Buffer.from(expected)
+  const b = Buffer.from(v1)
+  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedError('Assinatura do webhook inválida')
 }
