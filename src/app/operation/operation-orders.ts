@@ -14,6 +14,7 @@ import type {
   Order,
   OrderCreateRequest,
   OrderItemInput,
+  OrderPaidMethod,
   OrderPaymentMethod,
   OrderStatus,
 } from 'mintly-lib'
@@ -33,8 +34,8 @@ const MENU_ITEM_PHOTOS = 'menu_item_photos'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const NOT_ALLOWED = 'Este aparelho não pode fazer isso.'
-const PAID = 'Este pedido já foi pago. Para corrigir, ajuste a venda em Movimentações.'
-const CANCELLED = 'Este pedido foi cancelado.'
+export const PAID = 'Este pedido já foi pago. Para corrigir, ajuste a venda em Movimentações.'
+export const CANCELLED = 'Este pedido foi cancelado.'
 export const SETTINGS_MISSING = 'Antes de marcar pedidos como pagos, o dono escolhe em Minha conta → Equipe → Aparelhos de pedidos a conta que recebe e a categoria das vendas.'
 
 /** Contexto de quem age, para o estoque e a venda: o aparelho aparece como `operation:<id>` no histórico. */
@@ -251,39 +252,55 @@ export class OrderService {
     if (!canMarkPaid(device.role)) throw new ForbiddenError(NOT_ALLOWED)
     const order = await this.load(device, orderId)
     this.assertCanTouch(device, order)
-    const settings = await col(device.env, OPERATION_SETTINGS).findOne({ restaurantId: device.restaurantId })
-    if (!settings) throw new ConflictError(SETTINGS_MISSING)
-    const ctx = ctxOf(device)
-    const byDish = new Map<string, { menuItemId: string, name: string, qty: number, unitPrice: number }>()
-    for (const i of order.items as Document[]) {
-      const cur = byDish.get(String(i.menuItemId))
-      if (cur) cur.qty += Number(i.qty)
-      else byDish.set(String(i.menuItemId), { menuItemId: String(i.menuItemId), name: String(i.name), qty: Number(i.qty), unitPrice: Number(i.unitPrice) })
-    }
-    const label = order.table ? `Pedido ${order.number} · Mesa ${order.table}` : `Pedido ${order.number}`
-    await inTransaction(async (session) => {
-      // Dois cliques no "pago" não geram duas vendas: só um consegue marcar.
-      const mark = await col(device.env, ORDERS).updateOne(
-        { _id: order._id, paid: null, status: { $ne: 'cancelled' } },
-        { $set: { paid: { method, at: now, byName: device.name, movementId: '' }, updatedAt: now } },
-        { session },
-      )
-      if (mark.modifiedCount !== 1) throw new ConflictError(PAID)
-      const movement = await new RegisterMovementUseCase().execute({
-        direction: MovementDirection.In,
-        title: label,
-        grossValue: Number(order.total),
-        date: now,
-        accountId: String(settings.accountId),
-        categoryId: String(settings.categoryId),
-        paymentMethod: PAYMENT_METHOD[method],
-        items: [...byDish.values()].map(({ menuItemId, qty }) => ({ menuItemId, qty })),
-        itemsSnapshot: [...byDish.values()],
-        orderId,
-        confirmDuplicate: true,
-      }, ctx, session)
-      await col(device.env, ORDERS).updateOne({ _id: order._id }, { $set: { 'paid.movementId': String(movement._id) } }, { session })
-    })
+    await settleOrder(device.env, device.restaurantId, order, { method, byName: device.name, receipt: null }, PAYMENT_METHOD[method], `operation:${device.accessId}`, now)
     return toOrder(await this.load(device, orderId))
   }
+}
+
+/**
+ * Marca o pedido como pago e gera a venda nas Movimentações, juntos ou nada. Usado pelo caixa (`pay`) e pelo aviso
+ * confirmado do Mercado Pago (parte 8b). Dois avisos ou dois cliques não geram duas vendas: só um consegue marcar.
+ */
+export async function settleOrder (
+  env: string,
+  restaurantId: string,
+  order: Document,
+  paid: { method: OrderPaidMethod, byName: string, receipt: string | null },
+  movementPaymentMethod: string,
+  actor: string,
+  now: Date,
+): Promise<void> {
+  const settings = await col(env, OPERATION_SETTINGS).findOne({ restaurantId })
+  if (!settings) throw new ConflictError(SETTINGS_MISSING)
+  const ctx: RequestContext = { env, restaurantId, userId: actor }
+  const orderId = String(order._id)
+  const byDish = new Map<string, { menuItemId: string, name: string, qty: number, unitPrice: number }>()
+  for (const i of order.items as Document[]) {
+    const cur = byDish.get(String(i.menuItemId))
+    if (cur) cur.qty += Number(i.qty)
+    else byDish.set(String(i.menuItemId), { menuItemId: String(i.menuItemId), name: String(i.name), qty: Number(i.qty), unitPrice: Number(i.unitPrice) })
+  }
+  const label = order.table ? `Pedido ${order.number} · Mesa ${order.table}` : `Pedido ${order.number}`
+  await inTransaction(async (session) => {
+    const mark = await col(env, ORDERS).updateOne(
+      { _id: order._id, restaurantId, paid: null, status: { $ne: 'cancelled' } },
+      { $set: { paid: { method: paid.method, at: now, byName: paid.byName, movementId: '', receipt: paid.receipt }, updatedAt: now } },
+      { session },
+    )
+    if (mark.modifiedCount !== 1) throw new ConflictError(PAID)
+    const movement = await new RegisterMovementUseCase().execute({
+      direction: MovementDirection.In,
+      title: label,
+      grossValue: Number(order.total),
+      date: now,
+      accountId: String(settings.accountId),
+      categoryId: String(settings.categoryId),
+      paymentMethod: movementPaymentMethod,
+      items: [...byDish.values()].map(({ menuItemId, qty }) => ({ menuItemId, qty })),
+      itemsSnapshot: [...byDish.values()],
+      orderId,
+      confirmDuplicate: true,
+    }, ctx, session)
+    await col(env, ORDERS).updateOne({ _id: order._id }, { $set: { 'paid.movementId': String(movement._id) } }, { session })
+  })
 }

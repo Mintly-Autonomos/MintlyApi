@@ -34,6 +34,7 @@ const modules = [
   // Fase 2, parte 7: contabilidade.
   accounting, accounting.links, accounting.exportMarks, accounting.openingChanges, accounting.restaurantCodes,
   operation, operation.loginGuard, operation.orders, operation.counters, operation.settings,
+  operation.mpConnections, operation.mpOauthStates, operation.orderPayments,
 ]
 
 /**

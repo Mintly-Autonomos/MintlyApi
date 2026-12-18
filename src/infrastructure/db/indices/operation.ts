@@ -40,3 +40,27 @@ export const settings = {
     await col.createIndex({ restaurantId: 1 }, { unique: true })
   },
 }
+
+/** Parte 8b: conta do Mercado Pago de cada restaurante (uma por restaurante). */
+export const mpConnections = {
+  collection: 'mp_connections',
+  async ensure (col: Collection<Document>): Promise<void> {
+    await col.createIndex({ restaurantId: 1 }, { unique: true })
+  },
+}
+
+/** Pedido de conexão em andamento: o Mongo apaga sozinho quando vence. */
+export const mpOauthStates = {
+  collection: 'mp_oauth_states',
+  async ensure (col: Collection<Document>): Promise<void> {
+    await col.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  },
+}
+
+/** Links de pagamento dos pedidos. */
+export const orderPayments = {
+  collection: 'order_payments',
+  async ensure (col: Collection<Document>): Promise<void> {
+    await col.createIndex({ restaurantId: 1, orderId: 1, createdAt: -1 })
+  },
+}

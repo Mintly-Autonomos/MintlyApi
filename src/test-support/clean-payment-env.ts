@@ -10,6 +10,12 @@ export const DEPLOY_ENV_KEYS = [
   'MP_ACCESS_TOKEN',
   'MP_WEBHOOK_SECRET',
   'MP_SANDBOX',
+  // Parte 8b: Mercado Pago dos restaurantes (OAuth).
+  'MP_OAUTH_CLIENT_ID',
+  'MP_OAUTH_CLIENT_SECRET',
+  'MP_OAUTH_REDIRECT_URI',
+  'MP_TOKEN_KEY',
+  'MP_ORDERS_WEBHOOK_SECRET',
   'ADMIN_API_KEY',
   'API_URL',
   'FRONTEND_URL',
