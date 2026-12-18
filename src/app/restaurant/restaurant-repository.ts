@@ -49,8 +49,10 @@ export class RestaurantRepository {
     )
   }
 
-  async updateMine (ctx: RequestContext, set: Record<string, unknown>): Promise<any> {
-    const doc = await this.col(ctx).findOneAndUpdate({ _id: this.id(ctx) }, { $set: set }, { returnDocument: 'after' })
+  async updateMine (ctx: RequestContext, set: Record<string, unknown>, unset: string[] = []): Promise<any> {
+    const update: Record<string, unknown> = { $set: set }
+    if (unset.length) update.$unset = Object.fromEntries(unset.map((k) => [k, '']))
+    const doc = await this.col(ctx).findOneAndUpdate({ _id: this.id(ctx) }, update, { returnDocument: 'after' })
     if (!doc) throw new NotFoundError(Resource.Restaurant, ctx.restaurantId)
     return doc
   }

@@ -26,6 +26,7 @@ import { RegisterStockPurchaseUseCase } from './register-stock-purchase.use-case
 import { cancelPurchaseStock, PURCHASE_USED_MESSAGE } from './movement-stock-sync'
 import { buildStockAlerts } from './stock-alerts'
 import { buildPantryReport } from './pantry-query'
+import { buildItemPrices, buildRegionSuppliers, buildSmartPurchases } from './smart-purchases-query'
 import {
   applyLotAllocations,
   consumeFefo,
@@ -354,6 +355,29 @@ export class StockController {
   async alerts (request: any, reply: any) {
     const ctx = buildRequestContext(request)
     const payload = await buildStockAlerts(db(ctx), ctx, new Date())
+    return new ResponseBuilder().status(StatusCodes.OK).payload(payload as any).send(reply)
+  }
+
+  // ---------- Compras inteligentes ----------
+
+  /** Gasto de 30 dias por insumo, preço médio e o melhor preço da região (fase 2, parte 5). */
+  async smartPurchases (request: any, reply: any) {
+    const ctx = buildRequestContext(request)
+    const payload = await buildSmartPurchases(db(ctx), ctx, new Date())
+    return new ResponseBuilder().status(StatusCodes.OK).payload(payload as any).send(reply)
+  }
+
+  /** Quanto foi pago por um insumo: histórico, médias com e sem frete, por fornecedor e na região. */
+  async itemPrices (request: any, reply: any) {
+    const ctx = buildRequestContext(request)
+    const payload = await buildItemPrices(db(ctx), ctx, String(request.params.id), new Date())
+    return new ResponseBuilder().status(StatusCodes.OK).payload(payload as any).send(reply)
+  }
+
+  /** Fornecedores da cidade do restaurante, anônimos (3 restaurantes ou mais). */
+  async regionSuppliers (request: any, reply: any) {
+    const ctx = buildRequestContext(request)
+    const payload = await buildRegionSuppliers(db(ctx), ctx, new Date())
     return new ResponseBuilder().status(StatusCodes.OK).payload(payload as any).send(reply)
   }
 

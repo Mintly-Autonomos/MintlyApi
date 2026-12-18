@@ -27,8 +27,8 @@ export const NON_OPERATING_DENIED = `Seu perfil (${OP}) não lança em categoria
 export const NOT_OWN_MOVEMENT_DENIED = `Seu perfil (${OP}) só altera os lançamentos que você mesmo fez.`
 export const CLOSED_MONTH_DENIED = `Seu perfil (${OP}) só altera lançamentos do mês atual.`
 
-// Despensa (fase 2): gasto com compras, CMV e desperdício são números de relatório.
-const REPORT_PREFIXES = ['/reports', '/dashboard', '/ai', '/stock/pantry']
+// Fase 2: Despensa e compras inteligentes (gasto, CMV, desperdício, preços pagos) são números de relatório.
+const REPORT_PREFIXES = ['/reports', '/dashboard', '/ai', '/stock/pantry', '/stock/smart-purchases', '/stock/prices', '/stock/suppliers']
 const SETUP_PREFIXES = ['/financial-accounts', '/financial-categories', '/menu-items', '/stock/items']
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 

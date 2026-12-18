@@ -49,11 +49,24 @@ export class UpdateRestaurantUseCase {
         .map((r) => ({ month: r.month, amount: Math.round(r.amount * 100) / 100 }))
         .sort((a, b) => a.month.localeCompare(b.month))
     }
-    if (Object.keys(changes).length === 0) return this.repo.findMine(ctx)
+    // Fase 2, parte 5: UF e cidade para a comparação anônima de preços de insumos. `null` apaga.
+    const unset: string[] = []
+    if ('region' in changes) {
+      const r = changes.region as { uf: string, city: string } | null
+      if (r == null) {
+        delete changes.region
+        unset.push('region')
+      } else {
+        const city = r.city.trim().replace(/\s+/g, ' ')
+        if (city.length < 2) throw new ValidationError('Informe a cidade.')
+        changes.region = { uf: r.uf, city }
+      }
+    }
+    if (Object.keys(changes).length === 0 && unset.length === 0) return this.repo.findMine(ctx)
     return this.repo.updateMine(ctx, {
       ...changes,
       'audit.updatedAt': new Date(),
       'audit.updatedBy': ctx.userId,
-    })
+    }, unset)
   }
 }

@@ -240,6 +240,10 @@ describe('/stock (integração)', () => {
     expect((await call('GET', '/stock/alerts', member)).statusCode).toBe(200)
     // Despensa tem gasto, CMV e desperdício: é relatório, a Operação não vê.
     expect((await call('GET', '/stock/pantry', member)).statusCode).toBe(403)
+    // Compras inteligentes também (preços pagos e gasto).
+    expect((await call('GET', '/stock/smart-purchases', member)).statusCode).toBe(403)
+    expect((await call('GET', `/stock/prices/${tomate}`, member)).statusCode).toBe(403)
+    expect((await call('GET', '/stock/suppliers/region', member)).statusCode).toBe(403)
   })
 
   it('sem JWT, 401', async () => {

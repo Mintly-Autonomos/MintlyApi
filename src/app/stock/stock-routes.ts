@@ -23,6 +23,9 @@ export async function stockRoutes (fastify: FastifyInstance) {
   fastify.post('/adjustments', async (request, reply) => controller.adjust(request, reply))
   fastify.get('/alerts', async (request, reply) => controller.alerts(request, reply))
   fastify.get('/pantry', async (request, reply) => controller.pantry(request, reply))
+  fastify.get('/smart-purchases', async (request, reply) => controller.smartPurchases(request, reply))
+  fastify.get('/prices/:id', async (request, reply) => controller.itemPrices(request, reply))
+  fastify.get('/suppliers/region', async (request, reply) => controller.regionSuppliers(request, reply))
 
   // Sem DELETE de propósito: insumo é inativado, compra é cancelada, e o histórico fica.
 }
