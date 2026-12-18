@@ -1,12 +1,15 @@
 import { restaurantUpdateSchema } from 'mintly-lib'
 import { RequestContext } from '../../../core/context/request-context'
 import { ValidationError } from '../../../core/errors/core/validation-error'
+import { ForbiddenError } from '../../../core/errors/auth/forbidden-error'
 import { RestaurantRepository } from '../restaurant-repository'
-import { toLocalMonth } from '../../reports/shared/period'
+
+export const OPENING_LOCKED = 'A abertura da empresa é informada pelo escritório de contabilidade vinculado. Peça a correção para ele.'
 
 /**
- * PATCH /restaurants/me — nome, regime tributário, equipe com a carga semanal (P.4: troca a lista inteira) e, para o
- * Simples, o mês de abertura e o faturamento antes do Mintly (reteste 22/11, T2). O schema é estrito: audit,
+ * PATCH /restaurants/me — nome, regime tributário, equipe com a carga semanal (P.4: troca a lista inteira) e região.
+ * A abertura da empresa (`activityStart`, `revenueBeforeMintly`) é mantida pelo escritório de contabilidade
+ * (`accounting-opening.ts`): aqui ela é recusada (403). O schema é estrito: audit,
  * restaurantId e qualquer outro campo são rejeitados (400 pelo error handler).
  * Só o dono chama (a trava fica no controller, que lê o papel do banco).
  */
@@ -15,6 +18,7 @@ export class UpdateRestaurantUseCase {
 
   async execute (ctx: RequestContext, body: unknown): Promise<any> {
     const changes = restaurantUpdateSchema.parse(body ?? {}) as Record<string, unknown>
+    if ('activityStart' in changes || 'revenueBeforeMintly' in changes) throw new ForbiddenError(OPENING_LOCKED)
     // O `.partial()` do Sapphire aceita null: recusamos aqui. Nome vazio deixaria o
     // restaurante sem nome; "desconfigurar" o regime não está na spec.
     if ('name' in changes && (typeof changes.name !== 'string' || changes.name.trim() === '')) {
@@ -32,22 +36,6 @@ export class UpdateRestaurantUseCase {
       }))
       if (team.some((p) => p.name === '')) throw new ValidationError('Informe o nome de cada pessoa da equipe.')
       changes.team = team
-    }
-    // Reteste 22/11 (T2): início da atividade e faturamento antes do Mintly, para o RBT12 do Simples.
-    const currentMonth = toLocalMonth(new Date())
-    if ('activityStart' in changes) {
-      const v = changes.activityStart
-      if (typeof v !== 'string') throw new ValidationError('activityStart inválido: use AAAA-MM ("" para apagar).')
-      if (v > currentMonth) throw new ValidationError('O mês de abertura não pode ser depois do mês atual.')
-    }
-    if ('revenueBeforeMintly' in changes) {
-      if (!Array.isArray(changes.revenueBeforeMintly)) throw new ValidationError('revenueBeforeMintly inválido: envie a lista ([] para limpar).')
-      const rows = changes.revenueBeforeMintly as Array<{ month: string, amount: number }>
-      if (rows.some((r) => r.month > currentMonth)) throw new ValidationError('O faturamento anterior não pode ser de um mês futuro.')
-      if (new Set(rows.map((r) => r.month)).size !== rows.length) throw new ValidationError('Cada mês do faturamento anterior aparece uma vez só.')
-      changes.revenueBeforeMintly = rows
-        .map((r) => ({ month: r.month, amount: Math.round(r.amount * 100) / 100 }))
-        .sort((a, b) => a.month.localeCompare(b.month))
     }
     // Fase 2, parte 5: UF e cidade para a comparação anônima de preços de insumos. `null` apaga.
     const unset: string[] = []

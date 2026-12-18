@@ -21,6 +21,13 @@ export const links = {
   },
 }
 
+export const openingChanges = {
+  collection: 'activity_start_changes',
+  async ensure (col: Collection<Document>): Promise<void> {
+    await col.createIndex({ restaurantId: 1, at: -1 })
+  },
+}
+
 export const exportMarks = {
   collection: 'accounting_exports',
   async ensure (col: Collection<Document>): Promise<void> {

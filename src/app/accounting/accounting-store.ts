@@ -11,6 +11,8 @@ export const ACCOUNTING_LINKS = 'accounting_links'
 export const ACCOUNTING_EXPORTS = 'accounting_exports'
 /** Código de cada restaurante para o escritório pedir acesso (criado na primeira vez que alguém do restaurante abre a tela). */
 export const RESTAURANT_CODES = 'restaurant_codes'
+/** Histórico da abertura da empresa (quem mudou, quando, antes, depois e motivo). Só cresce. */
+export const ACTIVITY_START_CHANGES = 'activity_start_changes'
 
 /** "Tenant" dos tokens do painel do escritório: não abre rota de restaurante nem o painel do administrador. */
 export const ACCOUNTING_TENANT = 'mintly-accounting'

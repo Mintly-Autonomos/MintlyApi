@@ -6,6 +6,7 @@ import { NotFoundError } from '../../core/errors/core/not-found-error'
 import { ValidationError } from '../../core/errors/core/validation-error'
 import { normalizeEmail } from '../auth/normalize-email'
 import { panelUsers } from '../platform/panel-auth'
+import { fillOpeningFromLink } from './accounting-opening'
 import { ACCOUNTING_FIRMS, ACCOUNTING_LINKS, RESTAURANT_CODES, col, insertWithCode, normalizeCode } from './accounting-store'
 
 export type LinkDoc = Record<string, any>
@@ -83,11 +84,15 @@ export class AccountingLinks {
   private async activate (env: string, link: LinkDoc, by: string): Promise<void> {
     const now = new Date()
     // Índice único: um escritório ativo por restaurante.
+    let activated: boolean
     try {
-      await links(env).updateOne({ _id: link._id, status: 'pending' }, { $set: { status: 'active', acceptedAt: now, respondedAt: now, respondedBy: by } })
+      const res = await links(env).updateOne({ _id: link._id, status: 'pending' }, { $set: { status: 'active', acceptedAt: now, respondedAt: now, respondedBy: by } })
+      activated = res.modifiedCount === 1
     } catch {
       throw new ConflictError(ALREADY_HAS_FIRM)
     }
+    // Restaurante sem abertura da empresa: o mês do vínculo vira o mês de abertura (o escritório corrige depois).
+    if (activated) await fillOpeningFromLink(env, String(link.restaurantId), String(link.firmId), now)
   }
 
   private async close (env: string, link: LinkDoc, status: 'declined' | 'ended', by: string): Promise<void> {

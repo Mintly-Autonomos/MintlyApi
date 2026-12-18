@@ -113,34 +113,33 @@ describe('/restaurants/me (Integration)', () => {
   })
 
   describe('início da atividade e faturamento antes do Mintly (reteste 22/11, T2)', () => {
-    it('PATCH grava o mês de abertura e o faturamento (ordenado); o perfil usa no RBT12', async () => {
-      const { auth } = await signup(freshEnv())
+    it('o perfil usa o mês de abertura e o faturamento anterior no RBT12', async () => {
+      const env = freshEnv()
+      const { auth } = await signup(env)
       await patchMe(auth, { taxRegime: 'simplesNacionalAnexoI' })
       const m1 = addMonths(month, -2)
       const m2 = addMonths(month, -1)
-      const res = await patchMe(auth, { activityStart: addMonths(month, -3), revenueBeforeMintly: [{ month: m2, amount: 24_000.456 }, { month: m1, amount: 20_000 }] })
-      expect(res.statusCode).toBe(200)
-      expect(res.json().payload.revenueBeforeMintly).toEqual([{ month: m1, amount: 20_000 }, { month: m2, amount: 24_000.46 }])
+      // Quem grava é o escritório (accounting-opening.int.spec.ts); aqui, direto no banco.
+      await mongoConnection.getDatabase(env).collection('restaurants').updateOne({}, { $set: { activityStart: addMonths(month, -3), revenueBeforeMintly: [{ month: m1, amount: 20_000 }, { month: m2, amount: 24_000.46 }] } })
       const tax = (await getMe(auth)).json().payload.tax
       // Sem venda no Mintly: M−3 sem valor (fica fora), M−2 e M−1 informados → média × 12.
       expect(tax).toMatchObject({ activityStartMonth: addMonths(month, -3), rbt12: 264_002.76, rbt12Proportional: true })
     })
 
-    it('"" apaga o mês de abertura e [] apaga o faturamento', async () => {
+    it.each([
+      [{ activityStart: addMonths(month, -3) }],
+      [{ activityStart: '' }],
+      [{ revenueBeforeMintly: [] }],
+      [{ name: 'Outro', revenueBeforeMintly: [{ month: '2025-01', amount: 10 }] }],
+    ])('o dono não edita a abertura: PATCH %j → 403', async (payload) => {
       const { auth } = await signup(freshEnv())
-      await patchMe(auth, { activityStart: addMonths(month, -3), revenueBeforeMintly: [{ month: addMonths(month, -1), amount: 1000 }] })
-      const res = await patchMe(auth, { activityStart: '', revenueBeforeMintly: [] })
-      expect(res.statusCode).toBe(200)
-      expect(res.json().payload).toMatchObject({ activityStart: '', revenueBeforeMintly: [] })
+      expect((await patchMe(auth, payload)).statusCode).toBe(403)
     })
 
     it.each([
       [{ activityStart: '2026-13' }],
-      [{ activityStart: addMonths(toLocalMonth(new Date()), 1) }],
-      [{ revenueBeforeMintly: [{ month: addMonths(toLocalMonth(new Date()), 1), amount: 10 }] }],
-      [{ revenueBeforeMintly: [{ month: '2025-01', amount: 10 }, { month: '2025-01', amount: 20 }] }],
       [{ revenueBeforeMintly: [{ month: '2025-01', amount: -1 }] }],
-    ])('PATCH inválido %j → 400', async (payload) => {
+    ])('PATCH com formato inválido %j → 400', async (payload) => {
       const { auth } = await signup(freshEnv())
       expect((await patchMe(auth, payload)).statusCode).toBe(400)
     })
