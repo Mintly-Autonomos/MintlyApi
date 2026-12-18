@@ -106,7 +106,7 @@ describe('Painel do administrador (integração, fase 2 parte 6)', () => {
     expect((await call('POST', '/platform/auth/login', { env }, { email: a.email, password: 'PainelSeguro#1' })).statusCode).toBe(429)
     const logs = (await call('GET', '/platform/logs?kind=loginBlocked', a.auth)).json().payload
     expect(logs.items.length).toBeGreaterThanOrEqual(2)
-    expect(logs.items[0].details.panel).toBe(true)
+    expect(logs.items[0].details.panel).toBe('admin')
   })
 
   it('restaurantes: lista, busca, filtro e detalhe com histórico', async () => {

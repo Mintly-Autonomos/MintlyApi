@@ -241,6 +241,7 @@ const ACTION_TEXT: Record<string, (d: Record<string, any>) => string> = {
   unban: () => 'Banimento retirado',
   ownerChange: (d) => `Dono trocado: ${d.from} → ${d.to}`,
   renewalCancelled: () => 'Renovação automática cancelada pelo banimento',
+  accountantEnter: () => 'O escritório de contabilidade entrou no restaurante (só leitura)',
 }
 
 function actionText (a: Record<string, any>): string {

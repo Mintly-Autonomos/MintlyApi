@@ -1,4 +1,6 @@
 import type { User, LoginResult, RefreshResult, AuthUser } from 'mintly-lib'
+import { ACCOUNTANT_ROLE } from 'mintly-lib'
+import { accountantSessionValid } from '../../accounting/accounting-access'
 import { getJwtService } from '../../../infrastructure/jwt/jwt-service'
 import { AuthRepository, UserRecord } from '../auth-repository'
 import { hashPassword, verifyPassword } from '../password-hash'
@@ -110,8 +112,14 @@ export class AuthUseCase {
     // lifetime (7 dias). O `subject` vem do access token recém-emitido.
     const validation = await jwt.validate(result.tokens.accessToken)
     const userId = validation.succeeded ? validation.subject : undefined
-    const user = typeof userId === 'string' ? await this.repo.findById(userId, ctx) : null
-    if (!user || user.status !== 'active' || await isRestaurantBanned(ctx.env, user.restaurantId)) {
+    // Fase 2, parte 7: a sessão do escritório dentro do restaurante renova enquanto o vínculo estiver ativo.
+    const claims = validation.claims as Record<string, string | string[] | undefined> | undefined
+    const accountant = [claims?.role].flat()[0] === ACCOUNTANT_ROLE
+    const user = !accountant && typeof userId === 'string' ? await this.repo.findById(userId, ctx) : null
+    const valid = accountant
+      ? await accountantSessionValid(ctx.env, userId, claims) && !(await isRestaurantBanned(ctx.env, String([claims?.restaurantId].flat()[0])))
+      : !!user && user.status === 'active' && !(await isRestaurantBanned(ctx.env, user.restaurantId))
+    if (!valid) {
       if (result.tokens.refreshToken != null) {
         await jwt.revokeRefreshToken(result.tokens.refreshToken).catch(() => null)
       }

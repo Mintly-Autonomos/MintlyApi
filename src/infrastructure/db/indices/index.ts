@@ -14,6 +14,7 @@ import * as stockPurchases from './stock-purchases'
 import * as stockMoves from './stock-moves'
 import * as menuItemPhotos from './menu-item-photos'
 import * as platform from './platform'
+import * as accounting from './accounting'
 
 /**
  * Registro de módulos de índice — um por collection.
@@ -29,6 +30,8 @@ const modules = [
   stockItems, stockLots, stockPurchases, stockMoves, menuItemPhotos,
   // Fase 2, parte 6: painel do administrador.
   platform, platform.logs, platform.routeStats, platform.audit, platform.notifications, platform.notificationReads,
+  // Fase 2, parte 7: contabilidade.
+  accounting, accounting.links, accounting.exportMarks, accounting.restaurantCodes,
 ]
 
 /**

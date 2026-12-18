@@ -1,12 +1,13 @@
 import type { FastifyRequest } from 'fastify'
 import type { ClientSession, Db } from 'mongodb'
-import { accessLevelOf, canManageSetup, canSeePersonnel, canViewReports, DreGroup, MEMBER_PROFILE_LABEL, MemberProfile, OperationalNature, UserRole } from 'mintly-lib'
+import { ACCOUNTANT_ROLE, accessLevelOf, canManageSetup, canSeePersonnel, canViewReports, DreGroup, MEMBER_PROFILE_LABEL, MemberProfile, OperationalNature, UserRole } from 'mintly-lib'
 import type { AccessLevel } from 'mintly-lib'
 import { buildRequestContext } from '../../core/context/build-request-context'
 import { RequestContext } from '../../core/context/request-context'
 import { ForbiddenError } from '../../core/errors/auth/forbidden-error'
 import { UnauthorizedError } from '../../core/errors/auth/unauthorized-error'
 import { AuthRepository } from './auth-repository'
+import { enforceAccountantAccess } from '../accounting/accounting-access'
 
 /**
  * Perfis de funcionário (relatório Sweetie Bel, E.3). A regra fica aqui, na API: a tela só esconde o que a
@@ -63,6 +64,8 @@ export async function enforceAccessLevel (request: FastifyRequest): Promise<void
     return
   }
   const ctx = buildRequestContext(request as any)
+  // Fase 2, parte 7: sessão do escritório de contabilidade (não é usuário de `users`): só leitura.
+  if (role === ACCOUNTANT_ROLE) return enforceAccountantAccess(request, ctx.env, jwt)
   const user = await new AuthRepository().findById(userId, ctx).catch(() => null)
   // Token sem papel e sem usuário (token de serviço ou de antes dos claims): segue como antes dos perfis.
   if (!user && role === undefined) return
