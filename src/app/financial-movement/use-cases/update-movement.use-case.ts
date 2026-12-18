@@ -300,6 +300,8 @@ export class UpdateMovementUseCase {
 
         // Fase 2: o vínculo com a compra de insumos não está no schema da v1; passa adiante como estava.
         if (mov.stockPurchaseId) newDoc.stockPurchaseId = mov.stockPurchaseId
+        // Parte 8a: a venda de um pedido continua ligada a ele (e continua sem mexer no estoque).
+        if (mov.orderId) newDoc.orderId = mov.orderId
 
         const storageDoc = movementToStorage(newDoc)
         await movements.replaceOne({ _id: mov._id }, storageDoc as any, { session })

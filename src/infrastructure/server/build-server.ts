@@ -30,6 +30,7 @@ import { buildCorsOriginChecker } from '../../core/config/cors-origins'
 import { notificationRoutes, platformAuthRoutes, platformRoutes } from '../../app/platform/platform-routes'
 import { accountingAuthRoutes, accountingRoutes, restaurantAccountingRoutes } from '../../app/accounting/accounting-routes'
 import { rejectAccountantSession } from '../../app/accounting/accounting-access'
+import { operationAuthRoutes, operationRoutes, restaurantOperationRoutes } from '../../app/operation/operation-routes'
 import { verifyPlatformJwt } from '../../app/platform/platform-auth'
 import { rejectBannedRestaurant } from '../../app/platform/reject-banned'
 import { recordPlatformLog, recordRouteSample } from '../../app/platform/platform-logs'
@@ -177,6 +178,9 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
   // Fase 2, parte 7: painel do escritório de contabilidade (login próprio; as rotas exigem o token do escritório).
   await server.register(accountingAuthRoutes, { prefix: '/accounting/auth' })
   await server.register(accountingRoutes, { prefix: '/accounting' })
+  // Fase 2, parte 8a: aparelhos de pedidos (token próprio, conferido no banco a cada chamada).
+  await server.register(operationAuthRoutes, { prefix: '/operation/auth' })
+  await server.register(operationRoutes, { prefix: '/operation' })
   await server.register(async (platformScope: FastifyInstance) => {
     platformScope.addHook('preHandler', verifyPlatformJwt)
     await platformScope.register(platformRoutes, { prefix: '/platform' })
@@ -226,6 +230,7 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
     await protectedScope.register(aiRoutes, { prefix: '/ai' })
     await protectedScope.register(restaurantRoutes, { prefix: '/restaurants' })
     await protectedScope.register(restaurantAccountingRoutes, { prefix: '/restaurants/me/accounting' })
+    await protectedScope.register(restaurantOperationRoutes, { prefix: '/restaurants/me/operation' })
   })
 
   // await server.register(financialAccountRoutes, { prefix: '/financial-accounts' })
