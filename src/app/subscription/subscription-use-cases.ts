@@ -26,6 +26,7 @@ import { decodeReference } from './payment-reference'
 
 import { assertValidEnv } from '../environment/env-allowlist'
 import { enforceMemberLimit } from '../restaurant/members/member-limit-enforcement'
+import { recordPlatformLog } from '../platform/platform-logs'
 
 /** 502: o provedor de pagamento não respondeu como esperado. A pessoa pode tentar de novo. */
 export class PaymentProviderError extends BaseError {
@@ -130,6 +131,16 @@ export class CreateCheckoutUseCase {
  * os meses à assinatura. Idempotente: o mesmo pagamento só é somado UMA vez, mesmo com avisos repetidos
  * ou simultâneos. Estorno/chargeback de um pagamento já somado desconta os MESMOS meses (também uma vez só).
  */
+/** Log "pagamento recusado" do painel do administrador (fase 2, parte 6). */
+async function logDeclined (env: string, payment: PaymentRecord, providerPaymentId: string): Promise<void> {
+  await recordPlatformLog(env, {
+    kind: 'paymentDeclined',
+    message: `Pagamento recusado (${payment.months} ${payment.months === 1 ? 'mês' : 'meses'})`,
+    restaurantId: payment.restaurantId,
+    details: { paymentId: String(payment._id), providerPaymentId, amountCents: payment.amountCents, recurring: payment.kind === 'recurring' },
+  })
+}
+
 export class ConfirmPaymentUseCase {
   constructor (private readonly payments: PaymentRepository = new PaymentRepository()) {}
 
@@ -169,7 +180,10 @@ export class ConfirmPaymentUseCase {
         console.error(`Cobrança ${remote.id}: valor do provedor (${remote.amountCents}) difere do cobrado (${payment.amountCents}). Nada foi concedido.`)
         return { result: 'amount_mismatch' }
       }
-      if (remote.status !== 'approved') return { result: 'not_approved', status: remote.status }
+      if (remote.status !== 'approved') {
+        if (remote.status === 'rejected') await logDeclined(env, payment, remote.id)
+        return { result: 'not_approved', status: remote.status }
+      }
       const charge = await this.payments.createCharge(env, payment, remote.id)
       if (!charge) return { result: 'already_applied' }
       return this.apply(env, charge, remote.id, provider, now)
@@ -190,6 +204,7 @@ export class ConfirmPaymentUseCase {
 
     if (remote.status !== 'approved') {
       await this.payments.setStatus(env, payment._id, remote.status, { providerPaymentId: remote.id })
+      if (remote.status === 'rejected') await logDeclined(env, payment, remote.id)
       return { result: 'not_approved', status: remote.status }
     }
 

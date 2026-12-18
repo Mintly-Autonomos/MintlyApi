@@ -10,6 +10,8 @@ export interface MemberInviteEmail {
 export interface IEmailService {
   sendPasswordRecovery (to: string, token: string): Promise<void>
   sendMemberInvite (to: string, token: string, invite: MemberInviteEmail): Promise<void>
+  /** Fase 2, parte 6: comunicado do Mintly para os donos. */
+  sendAnnouncement? (to: string, title: string, body: string): Promise<void>
 }
 
 const frontendUrl = () => process.env.FRONTEND_URL ?? 'http://localhost:4200'
@@ -47,6 +49,22 @@ function buildRecoveryEmailHtml (resetUrl: string): string {
         Redefinir senha
       </a>
       <p style="color:#666;font-size:13px;">Se você não solicitou isso, ignore este e-mail. Sua senha não será alterada.</p>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0;">
+      <p style="color:#999;font-size:12px;">Mintly · Gestão financeira para restaurantes</p>
+    </div>
+  `
+}
+
+function buildAnnouncementEmailHtml (title: string, body: string): string {
+  const texto = escapeHtml(body).replace(/\r?\n/g, '<br>')
+  return `
+    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
+      <h2 style="color: #1a1a2e;">${escapeHtml(title)}</h2>
+      <p>${texto}</p>
+      <a href="${frontendUrl()}"
+         style="display:inline-block;background:#6366f1;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;margin:16px 0;">
+        Abrir o Mintly
+      </a>
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0;">
       <p style="color:#999;font-size:12px;">Mintly · Gestão financeira para restaurantes</p>
     </div>
@@ -103,6 +121,10 @@ export class GmailEmailService implements IEmailService {
       throw new Error(`Falha ao enviar e-mail: ${(error as Error).message}`)
     }
   }
+
+  async sendAnnouncement (to: string, title: string, body: string): Promise<void> {
+    await this.transporter.sendMail({ from: this.from, to, subject: `${title} — Mintly`, html: buildAnnouncementEmailHtml(title, body) })
+  }
 }
 
 class ConsoleEmailService implements IEmailService {
@@ -114,6 +136,10 @@ class ConsoleEmailService implements IEmailService {
   async sendMemberInvite (to: string, token: string, invite: MemberInviteEmail): Promise<void> {
     console.log(`[EMAIL-DEV] Convite de funcionário para ${to} (${invite.restaurantName})`)
     console.log(`[EMAIL-DEV] Link: ${inviteUrl(token)} (válido por ${invite.expiresInDays} dias)`)
+  }
+
+  async sendAnnouncement (to: string, title: string): Promise<void> {
+    console.log(`[EMAIL-DEV] Comunicado para ${to}: ${title}`)
   }
 }
 

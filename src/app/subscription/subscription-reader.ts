@@ -12,17 +12,19 @@ import MongoDBConnection from '../../infrastructure/db/mongodb/mongodb-connectio
 export async function readSubscriptionRecord (
   env: string,
   restaurantId: string | undefined,
-): Promise<{ endsAt: Date | null, tier: SubscriptionTier | undefined }> {
-  if (!restaurantId || !ObjectId.isValid(restaurantId)) return { endsAt: null, tier: undefined }
+): Promise<{ endsAt: Date | null, tier: SubscriptionTier | undefined, banned: boolean }> {
+  if (!restaurantId || !ObjectId.isValid(restaurantId)) return { endsAt: null, tier: undefined, banned: false }
   const doc = await MongoDBConnection.getInstance()
     .getDatabase(env)
     .collection('restaurants')
-    .findOne({ _id: new ObjectId(restaurantId) }, { projection: { 'subscription.endsAt': 1, 'subscription.tier': 1 } })
+    .findOne({ _id: new ObjectId(restaurantId) }, { projection: { 'subscription.endsAt': 1, 'subscription.tier': 1, 'ban.at': 1 } })
   const raw = doc?.subscription?.endsAt
   const tier = doc?.subscription?.tier as SubscriptionTier | undefined
-  if (!raw) return { endsAt: null, tier }
+  // Fase 2, parte 6: banido pelo administrador do sistema.
+  const banned = !!doc?.ban
+  if (!raw) return { endsAt: null, tier, banned }
   const d = raw instanceof Date ? raw : new Date(raw)
-  return { endsAt: Number.isNaN(d.getTime()) ? null : d, tier }
+  return { endsAt: Number.isNaN(d.getTime()) ? null : d, tier, banned }
 }
 
 /** Renovação automática de um restaurante, como o app mostra (`null` = nunca houve). */

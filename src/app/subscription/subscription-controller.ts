@@ -14,6 +14,7 @@ import {
   GetSubscriptionOverviewUseCase,
   MockDecideUseCase,
 } from './subscription-use-cases'
+import { recordPlatformLog } from '../platform/platform-logs'
 
 export class SubscriptionController {
   constructor (
@@ -100,13 +101,22 @@ export class SubscriptionController {
       query: (request.query ?? {}) as Record<string, unknown>,
       body: request.body,
     })
+    let result: string = 'ignored'
     if (parsed?.kind === 'payment') {
-      if (!env) await this.confirmUseCase.execute(parsed.id, undefined, provider)
-      else await this.confirmUseCase.execute(parsed.id, env, provider)
+      if (!env) result = (await this.confirmUseCase.execute(parsed.id, undefined, provider)).result
+      else result = (await this.confirmUseCase.execute(parsed.id, env, provider)).result
     } else if (parsed?.kind === 'authorized_payment') {
-      await this.authorizedPaymentUseCase.execute(parsed.id, env, provider)
+      result = (await this.authorizedPaymentUseCase.execute(parsed.id, env, provider)).result
     } else if (parsed?.kind === 'preapproval') {
-      await this.syncPreapprovalUseCase.execute(parsed.id, env, provider)
+      result = (await this.syncPreapprovalUseCase.execute(parsed.id, env, provider)).result
+    }
+    // Fase 2, parte 6: o painel do administrador lista os webhooks (só quando o ambiente veio na URL).
+    if (env) {
+      await recordPlatformLog(env, {
+        kind: 'webhook',
+        message: `Mercado Pago: ${parsed?.kind ?? 'aviso ignorado'}`,
+        details: { provider: 'mercadopago', kind: parsed?.kind ?? null, result },
+      })
     }
 
     return reply.status(StatusCodes.OK).send({ received: true })

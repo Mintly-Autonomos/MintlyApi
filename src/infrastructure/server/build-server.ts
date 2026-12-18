@@ -27,6 +27,10 @@ import { adminRoutes, subscriptionRoutes, webhookRoutes } from '../../app/subscr
 import { BaseError } from '../../core/errors/core/base-error'
 import { assertValidEnv } from '../../app/environment/env-allowlist'
 import { buildCorsOriginChecker } from '../../core/config/cors-origins'
+import { notificationRoutes, platformAuthRoutes, platformRoutes } from '../../app/platform/platform-routes'
+import { verifyPlatformJwt } from '../../app/platform/platform-auth'
+import { rejectBannedRestaurant } from '../../app/platform/reject-banned'
+import { recordPlatformLog, recordRouteSample } from '../../app/platform/platform-logs'
 
 // O default do Fastify (1 MiB) estoura com a foto de perfil: 1 MB de imagem vira ~1,4 MB em
 // base64 dentro do JSON do signup. 2 MiB cobre o teto da foto com folga, sem abrir demais.
@@ -95,7 +99,18 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
     const env = Array.isArray(rawEnv) ? rawEnv[0] : rawEnv
     if (env && String(env).trim() !== '') {
       await assertValidEnv(String(env))
+      // Só grava estatística e log de erro no banco de um env que passou pela allowlist.
+      ;(request as any).validEnv = String(env)
     }
+  })
+
+  // Fase 2, parte 6: tempo de cada chamada, por rota (com os parâmetros, nunca os ids), para o painel do
+  // administrador. Roda depois da resposta: não atrasa quem chamou.
+  server.addHook('onResponse', async (request, reply) => {
+    const env = (request as any).validEnv as string | undefined
+    const route = request.routeOptions?.url
+    if (!env || !route || request.method === 'OPTIONS' || route === '/health') return
+    await recordRouteSample(env, request.method, route, reply.elapsedTime)
   })
 
   server.addHook('onSend', async (_request, reply, payload) => {
@@ -103,7 +118,7 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
     return payload
   })
 
-  server.setErrorHandler((error, _request, reply) => {
+  server.setErrorHandler(async (error, request, reply) => {
     // Erro de validação de schema do Fastify (body/params/query): 400 no mesmo
     // envelope de validação, senão cairia no 500 genérico abaixo.
     if ((error as { validation?: unknown }).validation) {
@@ -132,6 +147,15 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
     }
 
     console.error('Erro não tratado:', error)
+    const env = (request as any).validEnv as string | undefined
+    if (env) {
+      await recordPlatformLog(env, {
+        kind: 'error',
+        message: String((error as Error).message),
+        // A rota com os parâmetros ("/stock/items/:id"), nunca a URL com ids e query.
+        details: { method: request.method, route: String(request.routeOptions.url), status: 500 },
+      })
+    }
     return reply.status(500).send({
       code: 'INTERNAL_ERROR',
       message: 'An unexpected error occurred',
@@ -145,17 +169,29 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
   // assinatura do aviso e em reconsultar o pagamento no provedor — ver SubscriptionController.
   await server.register(webhookRoutes, { prefix: '/webhooks' })
 
+  // Fase 2, parte 6: painel do administrador do sistema. Login próprio (público, com bloqueio por tentativas) e
+  // o resto com o token do painel, que não abre rota de restaurante (e vice-versa).
+  await server.register(platformAuthRoutes, { prefix: '/platform/auth' })
+  await server.register(async (platformScope: FastifyInstance) => {
+    platformScope.addHook('preHandler', verifyPlatformJwt)
+    await platformScope.register(platformRoutes, { prefix: '/platform' })
+  })
+
   // Administração (presente de 1 dia): público, mas só com a chave ADMIN_API_KEY; sem ela configurada a rota não existe (404).
   await server.register(adminRoutes, { prefix: '/admin' })
 
   // Assinatura: exige login, mas fica FORA do portão de assinatura — é por aqui que quem não tem assina.
   await server.register(async (subscriptionScope: FastifyInstance) => {
     subscriptionScope.addHook('preHandler', verifyJwt)
+    // Fase 2, parte 6: restaurante banido não usa nem estas rotas.
+    subscriptionScope.addHook('preHandler', rejectBannedRestaurant)
     await subscriptionScope.register(subscriptionRoutes, { prefix: '/subscription' })
     // Conta de quem está logado e pedido de exclusão: também sem o portão — trocar a senha, o e-mail ou pedir
     // a exclusão precisa funcionar com a assinatura vencida.
     await subscriptionScope.register(userRoutes, { prefix: '/users' })
     await subscriptionScope.register(restaurantAccountRoutes, { prefix: '/restaurants' })
+    // Comunicados do Mintly no sininho (também com a assinatura vencida).
+    await subscriptionScope.register(notificationRoutes, { prefix: '/notifications' })
   })
 
   // Rotas protegidas — exigem Bearer token válido. verifyJwt lança
