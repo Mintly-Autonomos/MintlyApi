@@ -33,7 +33,8 @@ export function stockStateOf (doc: Record<string, any>, status?: string): Moveme
   return {
     status: String(status ?? doc.status),
     direction: String(doc.direction),
-    items: Array.isArray(doc.items) ? doc.items.map((i: any) => ({ menuItemId: String(i.menuItemId), qty: Number(i.qty) })) : [],
+    // Parte 8a: a venda de um pedido não mexe no estoque (o pedido já baixou no "em preparo").
+    items: Array.isArray(doc.items) && !doc.orderId ? doc.items.map((i: any) => ({ menuItemId: String(i.menuItemId), qty: Number(i.qty) })) : [],
     ...(doc.stockPurchaseId ? { stockPurchaseId: String(doc.stockPurchaseId) } : {}),
   }
 }
