@@ -939,6 +939,10 @@ describe('Assinatura (Integration)', () => {
       await signedWebhook(ctx.env, '900001')
       expect(await getEndsAt(ctx.env, ctx.restaurantId)).toBeNull()
       expect((await db(ctx.env).collection('payments').findOne({ _id: new ObjectId(ctx.paymentId) }))?.status).toBe('rejected')
+      // Fase 2, parte 6: o painel do administrador vê o pagamento recusado e o webhook.
+      const logs = await db(ctx.env).collection('platform_logs').find({}).toArray()
+      expect(logs.find((l) => l.kind === 'paymentDeclined')).toMatchObject({ restaurantId: ctx.restaurantId, details: { amountCents: 19900, providerPaymentId: '900001' } })
+      expect(logs.find((l) => l.kind === 'webhook')).toMatchObject({ details: { provider: 'mercadopago', kind: 'payment', result: 'not_approved' } })
 
       useMercadoPago({ 900002: { ...approved(ctx.paymentId, 19900, '900002'), status: 'in_process' } })
       await signedWebhook(ctx.env, '900002')

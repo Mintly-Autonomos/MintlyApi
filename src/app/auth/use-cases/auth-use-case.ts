@@ -11,6 +11,9 @@ import { normalizeEmail } from '../normalize-email'
 import type { MintlyClaims } from '../jwt-claims'
 import { readSubscriptionState } from '../../subscription/subscription-reader'
 import { BLOCK_DURATION_MINUTES, MAX_LOGIN_ATTEMPTS } from '../login-lockout-config'
+import { recordPlatformLog } from '../../platform/platform-logs'
+import { isRestaurantBanned } from '../../platform/platform-restaurants'
+import { BANNED_MESSAGE } from '../../platform/platform-store'
 
 const TENANT = 'mintly'
 
@@ -38,6 +41,7 @@ export class AuthUseCase {
 
     if (user.blockedUntil && new Date(user.blockedUntil) > new Date()) {
       const minutesLeft = Math.ceil((new Date(user.blockedUntil).getTime() - Date.now()) / 60_000)
+      await this.logBlocked(ctx, user, 'Tentativa de login com a conta bloqueada por tentativas erradas', meta)
       throw new TooManyRequestsError(`Conta temporariamente bloqueada. Tente novamente em ${minutesLeft} minuto(s).`)
     }
 
@@ -48,6 +52,9 @@ export class AuthUseCase {
 
     // Status só é revelado a quem provou ter a credencial — antes disso a resposta
     // é o 401 genérico, para não permitir enumerar contas inativas/bloqueadas (RN9).
+    if (user.status === 'inactive' || user.status === 'blocked') {
+      await this.logBlocked(ctx, user, user.status === 'inactive' ? 'Login de conta inativa' : 'Login de conta bloqueada', meta)
+    }
     if (user.status === 'inactive') {
       throw new ForbiddenError('Conta inativa. Entre em contato com o suporte.')
     }
@@ -56,6 +63,11 @@ export class AuthUseCase {
     }
     if (user.status !== 'active') {
       throw new UnauthorizedError('Credenciais inválidas')
+    }
+    // Fase 2, parte 6: restaurante banido pelo administrador do sistema não entra (ninguém dele).
+    if (await isRestaurantBanned(ctx.env, user.restaurantId)) {
+      await this.logBlocked(ctx, user, 'Login de restaurante banido', meta)
+      throw new ForbiddenError(BANNED_MESSAGE)
     }
 
     const userId = String(user._id)
@@ -99,7 +111,7 @@ export class AuthUseCase {
     const validation = await jwt.validate(result.tokens.accessToken)
     const userId = validation.succeeded ? validation.subject : undefined
     const user = typeof userId === 'string' ? await this.repo.findById(userId, ctx) : null
-    if (!user || user.status !== 'active') {
+    if (!user || user.status !== 'active' || await isRestaurantBanned(ctx.env, user.restaurantId)) {
       if (result.tokens.refreshToken != null) {
         await jwt.revokeRefreshToken(result.tokens.refreshToken).catch(() => null)
       }
@@ -129,8 +141,14 @@ export class AuthUseCase {
     await logAudit('login_failed', userId, ctx.env, user.restaurantId, { ip: meta.ip ?? null, userAgent: meta.userAgent ?? null, attempt: attempts }).catch(() => null)
 
     if (blocked) {
+      await this.logBlocked(ctx, user, 'Conta bloqueada por tentativas erradas', meta)
       await logAudit('account_temporarily_blocked', userId, ctx.env, user.restaurantId, { blockedUntil: blockedUntil.toISOString(), attempts }).catch(() => null)
     }
+  }
+
+  /** Log "login bloqueado" do painel do administrador (fase 2, parte 6). */
+  private async logBlocked (ctx: RequestContext, user: UserRecord, message: string, meta: LoginMeta): Promise<void> {
+    await recordPlatformLog(ctx.env, { kind: 'loginBlocked', message, restaurantId: user.restaurantId, details: { email: user.email, ip: meta.ip ?? null } })
   }
 
   /** Remove o passwordHash antes de devolver o usuário ao cliente (e anexa a foto, se houver). */
