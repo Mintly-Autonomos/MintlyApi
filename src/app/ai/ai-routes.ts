@@ -14,5 +14,7 @@ export async function aiRoutes (fastify: FastifyInstance) {
 
   fastify.post('/insights', { schema: { tags: ['ai'], summary: 'Reescreve os textos dos insights da tela para o restaurante' } }, async (request: any, reply) => controller.createInsights(request, reply))
 
+  fastify.post('/pantry', { schema: { tags: ['ai'], summary: 'Reescreve os textos dos cards da Despensa para o restaurante' } }, async (request: any, reply) => controller.createPantry(request, reply))
+
   fastify.post('/price-suggestion', { schema: { tags: ['ai'], summary: 'Sugere o aumento ideal do preço de um prato' } }, async (request: any, reply) => controller.createPriceSuggestion(request, reply))
 }

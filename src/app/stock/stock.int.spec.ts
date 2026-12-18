@@ -238,6 +238,8 @@ describe('/stock (integração)', () => {
     expect(compra.statusCode, compra.body).toBe(201)
     expect((await call('POST', '/stock/adjustments', member, { stockItemId: tomate, kind: 'loss', qty: 100 })).statusCode).toBe(201)
     expect((await call('GET', '/stock/alerts', member)).statusCode).toBe(200)
+    // Despensa tem gasto, CMV e desperdício: é relatório, a Operação não vê.
+    expect((await call('GET', '/stock/pantry', member)).statusCode).toBe(403)
   })
 
   it('sem JWT, 401', async () => {

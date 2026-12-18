@@ -86,6 +86,24 @@ export function buildInsightsPrompt (facts: unknown): string {
   ].join('\n')
 }
 
+/** Despensa (fase 2): os 4 cards do estoque. Quantidades e custos já vêm escritos (kg, L, un; custo por kg/L/un). */
+export function buildPantryPrompt (facts: unknown): string {
+  return [
+    'Reescreva o título e a descrição de cada card da Despensa (o painel do estoque) abaixo para este negócio.',
+    `- title: até ${AI_INSIGHT_TITLE_MAX_WORDS} palavras.`,
+    `- title + description juntos: no máximo ${AI_INSIGHT_MAX_WORDS} palavras.`,
+    '- Devolva um item em `texts` para cada card, com o mesmo `index`.',
+    '- Cada card traz o campo meaning, que diz o que os números dele significam: siga-o à risca. Card com lista vazia (ou value 0) é uma boa notícia: diga isso em poucas palavras.',
+    '- Copie quantidades e custos exatamente como estão (ex.: "1,5 kg", "R$ 45,00/kg"). Valores em reais com R$ e 2 casas.',
+    '- Fale de insumos, ingredientes e estoque. Cite no máximo 2 itens por card, os primeiros da lista (são os mais urgentes).',
+    '- Os avisos de vencimento, compra e preço são de hoje; o desperdício é do mês (campo month).',
+    '',
+    '<dados>',
+    JSON.stringify(facts),
+    '</dados>',
+  ].join('\n')
+}
+
 export function buildPricePrompt (facts: unknown): string {
   return [
     'Explique a recomendação de preço do prato abaixo, que está há bastante tempo sem mudar de preço.',

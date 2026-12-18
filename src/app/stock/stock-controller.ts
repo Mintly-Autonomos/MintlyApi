@@ -1,20 +1,18 @@
 import { StatusCodes } from 'http-status-codes'
 import { MongoServerError, ObjectId } from 'mongodb'
 import {
-  daysUntilExpiry,
   formatStockQty,
   RecordStatus,
   roundMoney,
   roundQty,
   STOCK_ADJUSTMENT_KINDS,
-  STOCK_EXPIRY_ALERT_DAYS,
   stockAdjustmentInsertSchema,
   stockItemInsertSchema,
   stockItemUpdateSchema,
   StockMoveKind,
   StockPurchaseStatus,
 } from 'mintly-lib'
-import type { StockAlerts, StockLotAlert, StockLowAlert, StockUnit } from 'mintly-lib'
+import type { StockUnit } from 'mintly-lib'
 import MongoDBConnection from '../../infrastructure/db/mongodb/mongodb-connection'
 import { buildRequestContext } from '../../core/context/build-request-context'
 import { ResponseBuilder } from '../../core/builders/response-builder/response-builder'
@@ -26,6 +24,8 @@ import { escapeRegex } from '../../core/util/escape-regex'
 import { ChangeMovementStatusUseCase } from '../financial-movement/use-cases/change-movement-status.use-case'
 import { RegisterStockPurchaseUseCase } from './register-stock-purchase.use-case'
 import { cancelPurchaseStock, PURCHASE_USED_MESSAGE } from './movement-stock-sync'
+import { buildStockAlerts } from './stock-alerts'
+import { buildPantryReport } from './pantry-query'
 import {
   applyLotAllocations,
   consumeFefo,
@@ -40,7 +40,6 @@ import {
 } from './stock-service'
 
 const DUPLICATE_NAME = 'Já existe um insumo com este nome.'
-const DAY_MS = 86_400_000
 
 const page = (q: any, max = 100) => {
   const pageNum = Math.max(1, Math.floor(Number(q?.page) || 1))
@@ -354,42 +353,16 @@ export class StockController {
   /** Lotes vencendo (até 3 dias) e vencidos, e insumos ativos no estoque mínimo ou abaixo dele. */
   async alerts (request: any, reply: any) {
     const ctx = buildRequestContext(request)
-    const database = db(ctx)
-    const now = new Date()
-    const alertDays = STOCK_EXPIRY_ALERT_DAYS
-    // Margem de 1 dia no corte: o dia exato é decidido por `daysUntilExpiry` (calendário de São Paulo).
-    const cutoff = new Date(now.getTime() + (alertDays + 1) * DAY_MS)
-    const [lots, items] = await Promise.all([
-      database.collection(STOCK_LOTS).find({ restaurantId: ctx.restaurantId, qtyRemaining: { $gt: 0 }, expiresAt: { $lte: cutoff } }).toArray(),
-      database.collection(STOCK_ITEMS).find({ restaurantId: ctx.restaurantId, status: RecordStatus.Active }).toArray(),
-    ])
-    const byId = new Map(items.map((i) => [String(i._id), i]))
-    const expiring: StockLotAlert[] = []
-    const expired: StockLotAlert[] = []
-    for (const lot of lots) {
-      const item = byId.get(String(lot.stockItemId))
-      if (!item) continue // insumo inativo: sem aviso
-      const daysLeft = daysUntilExpiry(lot.expiresAt, now)
-      if (daysLeft > alertDays) continue
-      const alert: StockLotAlert = {
-        lotId: String(lot._id),
-        stockItemId: String(item._id),
-        name: item.name,
-        unit: item.unit,
-        qtyRemaining: Number(lot.qtyRemaining),
-        expiresAt: lot.expiresAt,
-        daysLeft,
-        value: roundMoney(Number(lot.qtyRemaining) * Number(lot.unitCost)),
-      }
-      ;(daysLeft < 0 ? expired : expiring).push(alert)
-    }
-    expiring.sort((a, b) => a.daysLeft - b.daysLeft)
-    expired.sort((a, b) => a.daysLeft - b.daysLeft)
-    const lowStock: StockLowAlert[] = items
-      .filter((i) => Number(i.minQty ?? 0) > 0 && Number(i.qtyOnHand ?? 0) <= Number(i.minQty))
-      .map((i) => ({ stockItemId: String(i._id), name: i.name, unit: i.unit, qtyOnHand: Number(i.qtyOnHand ?? 0), minQty: Number(i.minQty) }))
-      .sort((a, b) => a.qtyOnHand / a.minQty - b.qtyOnHand / b.minQty)
-    const payload: StockAlerts = { alertDays, expiring, expired, lowStock }
+    const payload = await buildStockAlerts(db(ctx), ctx, new Date())
+    return new ResponseBuilder().status(StatusCodes.OK).payload(payload as any).send(reply)
+  }
+
+  // ---------- Despensa ----------
+
+  /** Indicadores e os 4 cards da Despensa (fase 2, parte 4). `?month=AAAA-MM` vale para os números mensais. */
+  async pantry (request: any, reply: any) {
+    const ctx = buildRequestContext(request)
+    const payload = await buildPantryReport(db(ctx), ctx, request.query?.month, new Date())
     return new ResponseBuilder().status(StatusCodes.OK).payload(payload as any).send(reply)
   }
 }
