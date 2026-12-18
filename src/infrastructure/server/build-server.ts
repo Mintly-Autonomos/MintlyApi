@@ -28,6 +28,8 @@ import { BaseError } from '../../core/errors/core/base-error'
 import { assertValidEnv } from '../../app/environment/env-allowlist'
 import { buildCorsOriginChecker } from '../../core/config/cors-origins'
 import { notificationRoutes, platformAuthRoutes, platformRoutes } from '../../app/platform/platform-routes'
+import { accountingAuthRoutes, accountingRoutes, restaurantAccountingRoutes } from '../../app/accounting/accounting-routes'
+import { rejectAccountantSession } from '../../app/accounting/accounting-access'
 import { verifyPlatformJwt } from '../../app/platform/platform-auth'
 import { rejectBannedRestaurant } from '../../app/platform/reject-banned'
 import { recordPlatformLog, recordRouteSample } from '../../app/platform/platform-logs'
@@ -172,6 +174,9 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
   // Fase 2, parte 6: painel do administrador do sistema. Login próprio (público, com bloqueio por tentativas) e
   // o resto com o token do painel, que não abre rota de restaurante (e vice-versa).
   await server.register(platformAuthRoutes, { prefix: '/platform/auth' })
+  // Fase 2, parte 7: painel do escritório de contabilidade (login próprio; as rotas exigem o token do escritório).
+  await server.register(accountingAuthRoutes, { prefix: '/accounting/auth' })
+  await server.register(accountingRoutes, { prefix: '/accounting' })
   await server.register(async (platformScope: FastifyInstance) => {
     platformScope.addHook('preHandler', verifyPlatformJwt)
     await platformScope.register(platformRoutes, { prefix: '/platform' })
@@ -185,6 +190,8 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
     subscriptionScope.addHook('preHandler', verifyJwt)
     // Fase 2, parte 6: restaurante banido não usa nem estas rotas.
     subscriptionScope.addHook('preHandler', rejectBannedRestaurant)
+    // Fase 2, parte 7: a sessão do escritório dentro do restaurante não mexe em conta, assinatura nem equipe.
+    subscriptionScope.addHook('preHandler', rejectAccountantSession)
     await subscriptionScope.register(subscriptionRoutes, { prefix: '/subscription' })
     // Conta de quem está logado e pedido de exclusão: também sem o portão — trocar a senha, o e-mail ou pedir
     // a exclusão precisa funcionar com a assinatura vencida.
@@ -218,6 +225,7 @@ export async function buildServer (server: FastifyInstance = Fastify({ bodyLimit
     await protectedScope.register(overviewRoutes, { prefix: '/dashboard' })
     await protectedScope.register(aiRoutes, { prefix: '/ai' })
     await protectedScope.register(restaurantRoutes, { prefix: '/restaurants' })
+    await protectedScope.register(restaurantAccountingRoutes, { prefix: '/restaurants/me/accounting' })
   })
 
   // await server.register(financialAccountRoutes, { prefix: '/financial-accounts' })
