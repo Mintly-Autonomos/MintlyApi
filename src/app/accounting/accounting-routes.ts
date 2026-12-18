@@ -11,6 +11,7 @@ import { AccountingLinks } from './accounting-links'
 import { buildAccountingDashboard } from './accounting-dashboard'
 import { enterRestaurant } from './accounting-access'
 import { ACCOUNTING_EXPORTS, col } from './accounting-store'
+import { AccountingOpening } from './accounting-opening'
 
 const ok = (reply: FastifyReply, payload: unknown, status = StatusCodes.OK) =>
   new ResponseBuilder().status(status).payload(payload as any).send(reply)
@@ -20,6 +21,7 @@ const idParam = (request: FastifyRequest) => (request.params as { id: string }).
 
 const auth = new AccountingAuthUseCase()
 const links = new AccountingLinks()
+const opening = new AccountingOpening()
 
 /** /accounting/auth — cadastro e login do escritório (públicos; o bloqueio por tentativas protege o login). */
 export async function accountingAuthRoutes (fastify: FastifyInstance) {
@@ -70,6 +72,16 @@ export async function accountingRoutes (fastify: FastifyInstance) {
 
   fastify.post('/clients/:id/enter', async (request, reply) => ok(reply, await enterRestaurant(envOf(request), accountantOf(request), idParam(request))))
 
+  // Abertura da empresa do cliente: o escritório vinculado lê e corrige (com motivo; fica no histórico).
+  fastify.get('/clients/:id/opening', async (request, reply) => {
+    const env = envOf(request)
+    const a = accountantOf(request)
+    const restaurantId = idParam(request)
+    if (!(await links.activeLink(env, a.firmId, restaurantId))) throw new NotFoundError('accounting_client', restaurantId)
+    return ok(reply, await opening.view(env, restaurantId))
+  })
+  fastify.put('/clients/:id/opening', async (request, reply) => ok(reply, await opening.save(envOf(request), accountantOf(request), idParam(request), request.body)))
+
   // Marca a exportação do mês feita pelo escritório (tira o aviso de "exportação pendente").
   fastify.post('/clients/:id/exports', async (request, reply) => {
     const body = accountingExportSchema.parse(request.body)
@@ -104,6 +116,11 @@ export async function restaurantAccountingRoutes (fastify: FastifyInstance) {
   fastify.get('/', async (request, reply) => {
     const t = tenant(request)
     return ok(reply, await links.restaurantView(t.env, t.restaurantId))
+  })
+  // Abertura da empresa: só leitura para o restaurante (quem mantém é o escritório). Só o dono.
+  fastify.get('/opening', async (request, reply) => {
+    const t = await owner(request)
+    return ok(reply, await opening.view(t.env, t.restaurantId))
   })
   fastify.post('/invites', async (request, reply) => {
     const body = accountingInviteSchema.parse(request.body)

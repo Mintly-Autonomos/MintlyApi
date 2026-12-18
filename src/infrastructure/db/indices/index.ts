@@ -31,7 +31,7 @@ const modules = [
   // Fase 2, parte 6: painel do administrador.
   platform, platform.logs, platform.routeStats, platform.audit, platform.notifications, platform.notificationReads,
   // Fase 2, parte 7: contabilidade.
-  accounting, accounting.links, accounting.exportMarks, accounting.restaurantCodes,
+  accounting, accounting.links, accounting.exportMarks, accounting.openingChanges, accounting.restaurantCodes,
 ]
 
 /**
