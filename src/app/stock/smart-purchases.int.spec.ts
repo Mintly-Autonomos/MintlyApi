@@ -46,9 +46,9 @@ describe('Compras inteligentes (integração, fase 2 parte 5)', () => {
     const auth = { env, authorization: `Bearer ${accessToken}` }
     if (region) expect((await call('PATCH', '/restaurants/me', auth, { region })).statusCode).toBe(200)
     const item = (await call('POST', '/stock/items', auth, { name: insumo, unit: 'g' })).json().payload._id as string
-    const comprar = async (supplierName: string | undefined, total: number, kg = 1, freight = 0) => {
+    const comprar = async (supplierName: string | undefined, total: number, kg = 1, freight = 0, stockItemId = item) => {
       const r = await call('POST', '/stock/purchases', auth, {
-        date: toLocalDay(new Date()), ...(supplierName ? { supplierName } : {}), items: [{ stockItemId: item, qty: kg, purchaseUnit: 'kg', total }], freight, transportCost: 0, registerMovement: false,
+        date: toLocalDay(new Date()), ...(supplierName ? { supplierName } : {}), items: [{ stockItemId, qty: kg, purchaseUnit: 'kg', total }], freight, transportCost: 0, registerMovement: false,
       })
       expect(r.statusCode, r.body).toBe(201)
       return r.json().payload.purchase._id as string
@@ -143,6 +143,44 @@ describe('Compras inteligentes (integração, fase 2 parte 5)', () => {
     expect(p.items[0]).toMatchObject({ spent30: 55, purchases30: 1, potentialSavings30: 0 })
     expect(p.items[0].regionBest).toBeUndefined()
     expect((await call('GET', '/stock/suppliers/region', semCidade.auth)).json().payload).toEqual({ region: null, minRestaurants: 3, suppliers: [] })
+  })
+
+  it('casos de borda: compra sem fornecedor, insumo sem compra, dois fornecedores e id inválido', async () => {
+    const env = freshEnv()
+    const a = await restaurante(env, 'Bistro A', campinas)
+    const b = await restaurante(env, 'Bistro B', campinas)
+    const c = await restaurante(env, 'Bistro C', campinas)
+    const novo = async (r: { auth: Record<string, string> }, name: string) =>
+      (await call('POST', '/stock/items', r.auth, { name, unit: 'g' })).json().payload._id as string
+    for (const r of [a, b, c]) {
+      await r.comprar('Atacado Norte', 48)
+      await r.comprar('Atacado Sul', 44)
+      await r.comprar('Atacado Sul', 9, 1, 0, await novo(r, 'Tomate'))
+    }
+    await a.comprar(undefined, 60)
+    const alho = await novo(a, 'Alho')
+    await novo(a, 'Azeitona')
+
+    const smart = (await call('GET', '/stock/smart-purchases', a.auth)).json().payload
+    expect(smart.items.map((i: any) => i.name)).toEqual(['Mussarela', 'Tomate', 'Alho', 'Azeitona'])
+    expect(smart.items[0]).toMatchObject({ spent30: 152, purchases30: 3 })
+    expect(smart.items[0].regionBest).toMatchObject({ supplierName: 'Atacado Sul', avgUnitCost: 0.044 })
+    const semCompra = smart.items.find((i: any) => i.name === 'Alho')
+    expect(semCompra).toMatchObject({ spent30: 0, avgUnitCost: 0, potentialSavings30: 0 })
+    expect(semCompra.lastUnitCost).toBeUndefined()
+    expect(semCompra.lastSupplier).toBeUndefined()
+
+    const mus = (await call('GET', `/stock/prices/${a.item}`, a.auth)).json().payload
+    expect(mus.bySupplier.map((s: any) => s.supplierName)).toEqual(['Atacado Sul', 'Atacado Norte', 'Sem fornecedor informado'])
+    expect(mus.lines.filter((l: any) => !l.supplierName)).toHaveLength(1)
+    expect(mus.regionPrices.map((r: any) => r.supplierName)).toEqual(['Atacado Sul', 'Atacado Norte'])
+    const vazio = (await call('GET', `/stock/prices/${alho}`, a.auth)).json().payload
+    expect(vazio).toMatchObject({ lines: [], bySupplier: [], minUnitCost: 0, maxUnitCost: 0, regionPrices: [] })
+    expect((await call('GET', '/stock/prices/abc', a.auth)).statusCode).toBe(404)
+
+    const reg = (await call('GET', '/stock/suppliers/region', a.auth)).json().payload
+    expect(reg.suppliers.map((s: any) => [s.supplierName, s.purchases])).toEqual([['Atacado Sul', 6], ['Atacado Norte', 3]])
+    expect(reg.suppliers[0].items.map((i: any) => i.name)).toEqual(['Mussarela', 'Tomate'])
   })
 
   it('sem JWT, 401', async () => {

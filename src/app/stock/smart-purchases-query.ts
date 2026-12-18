@@ -58,7 +58,6 @@ interface FlatLine {
 const supplyKey = (name: string, unit: string) => `${normalizeSupplyName(name)}|${unit}`
 
 async function loadRegion (db: Db, restaurantId: string): Promise<RestaurantRegion | null> {
-  if (!ObjectId.isValid(restaurantId)) return null
   const r = await db.collection('restaurants').findOne({ _id: new ObjectId(restaurantId) }, { projection: { region: 1 } })
   return r?.region?.uf && r?.region?.city ? { uf: r.region.uf, city: r.region.city } : null
 }
@@ -83,7 +82,7 @@ async function purchaseLines (db: Db, restaurantIds: string[], from: Date, stock
     .toArray()
   const out: FlatLine[] = []
   for (const p of purchases) {
-    for (const it of (p.items ?? []) as Array<Record<string, any>>) {
+    for (const it of p.items as Array<Record<string, any>>) {
       if (stockItemId && String(it.stockItemId) !== stockItemId) continue
       out.push({
         restaurantId: String(p.restaurantId),
@@ -91,7 +90,7 @@ async function purchaseLines (db: Db, restaurantIds: string[], from: Date, stock
         date: p.date,
         supplierName: String(p.supplierName ?? '').trim(),
         stockItemId: String(it.stockItemId),
-        itemName: String(it.name ?? ''),
+        itemName: String(it.name),
         unit: it.unit as StockUnit,
         qtyBase: num(it.qtyBase),
         total: num(it.total),
@@ -109,7 +108,7 @@ async function purchaseLines (db: Db, restaurantIds: string[], from: Date, stock
 function mostCommon (names: string[]): string {
   const count = new Map<string, number>()
   for (const n of names) count.set(n, (count.get(n) ?? 0) + 1)
-  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))[0]?.[0] ?? ''
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(([n]) => n)[0] as string
 }
 
 /**
@@ -120,7 +119,7 @@ function regionPricesByKey (lines: FlatLine[], region: RestaurantRegion | null, 
   const groups = new Map<string, Map<string, FlatLine[]>>()
   for (const l of lines) {
     const supplier = normalizeSupplyName(l.supplierName)
-    if (!supplier || !(l.qtyBase > 0)) continue
+    if (!supplier) continue
     const key = supplyKey(l.itemName, l.unit)
     const bySupplier = groups.get(key) ?? new Map<string, FlatLine[]>()
     bySupplier.set(supplier, [...(bySupplier.get(supplier) ?? []), l])
@@ -176,8 +175,7 @@ export async function buildSmartPurchases (db: Db, ctx: RequestContext, now: Dat
     const avgUnitCost = weightedUnitCost(lines.map((l) => ({ qty: l.qtyBase, unitCost: l.unitCost })))
     const best = regionPrices.get(supplyKey(item.name, item.unit))?.[0]
     // Economia possível: a quantidade dos últimos 30 dias pelo preço do mais barato da região (frete incluído).
-    const reference = avgUnitCost || num(item.lastUnitCost)
-    const potential = best && reference > best.avgUnitCost ? roundMoney((reference - best.avgUnitCost) * qty30) : 0
+    const potential = best && avgUnitCost > best.avgUnitCost ? roundMoney((avgUnitCost - best.avgUnitCost) * qty30) : 0
     return {
       stockItemId: id,
       name: item.name,
