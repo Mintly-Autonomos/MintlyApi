@@ -41,6 +41,13 @@ export interface RegisterMovementInput {
   saleTime?: string
   /** S3.4: quantas vendas o lançamento soma (padrão 1). Só em entrada. */
   salesCount?: number
+  /**
+   * Fase 2, parte 8a: venda gerada por um pedido pago. O estoque já foi baixado pelo pedido ("em preparo"), então
+   * esta venda não baixa de novo (nem ao ser editada ou cancelada).
+   */
+  orderId?: string
+  /** Pratos já copiados (nome e preço do pedido), no lugar de ler o cardápio de agora. */
+  itemsSnapshot?: StoredMovementItem[]
 }
 
 const DUPLICATE_MESSAGE = 'Possível movimentação duplicada nos últimos 2 minutos. Reenvie com confirmDuplicate=true para confirmar.'
@@ -201,8 +208,11 @@ export class RegisterMovementUseCase {
         // 3-5. Cálculo, documento e validação (sem banco), exceto o cardápio dos pratos.
         const { doc, date, impact, now } = await draftMovement(
           input, ctx, account, category,
-          (items) => resolveMovementItems({ db, restaurantId: ctx.restaurantId ?? '', items, session }),
+          (items) => input.itemsSnapshot ?? resolveMovementItems({ db, restaurantId: ctx.restaurantId ?? '', items, session }),
         )
+
+        // Parte 8a: o vínculo com o pedido não está no schema da v1 (que recusa campo desconhecido); entra depois da validação.
+        if (input.orderId) doc.orderId = input.orderId
 
         // 6. Duplicidade (<2min) — bloqueia salvo confirmação explícita.
         if (!input.confirmDuplicate) {

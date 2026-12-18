@@ -4,6 +4,7 @@ import { buildRequestContext } from '../context/build-request-context'
 import { UnauthorizedError } from '../errors/auth/unauthorized-error'
 import { PLATFORM_TENANT } from '../../app/platform/platform-store'
 import { ACCOUNTING_TENANT } from '../../app/accounting/accounting-store'
+import { OPERATION_TENANT } from '../../app/operation/operation-store'
 
 /**
  * preHandler que exige um Bearer token válido. Lança UnauthorizedError, que o
@@ -22,8 +23,9 @@ export async function verifyJwt (request: FastifyRequest): Promise<void> {
   if (!result.succeeded) {
     throw new UnauthorizedError(result.failureReason ?? 'Token inválido')
   }
-  // Fase 2, partes 6 e 7: os tokens dos painéis (administrador e escritório) têm outro "tenant" e não abrem rota de restaurante.
-  if (result.tenantId === PLATFORM_TENANT || result.tenantId === ACCOUNTING_TENANT) {
+  // Fase 2, partes 6, 7 e 8a: os tokens dos painéis (administrador e escritório) e dos aparelhos de pedidos têm outro
+  // "tenant" e não abrem rota de restaurante.
+  if (result.tenantId === PLATFORM_TENANT || result.tenantId === ACCOUNTING_TENANT || result.tenantId === OPERATION_TENANT) {
     throw new UnauthorizedError('Token inválido')
   }
 
